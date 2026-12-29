@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#070b1a">
+    <meta name="description" content="Balance fuel and thrust to guide your rocket to a successful launch.">
+    <title>Rocket Engineer</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <main class="game" aria-label="Rocket Engineer game">
+      <canvas id="game-canvas" aria-label="Animated rocket launch scene"></canvas>
+
+      <section class="menu-screen" id="menu-screen" aria-labelledby="game-title">
+        <header class="topbar">
+          <a class="brand" href="#" aria-label="Rocket Engineer home">
+            <span class="brand-mark" aria-hidden="true">R</span>
+            <span>ROCKET <strong>ENGINEER</strong></span>
+          </a>
+          <span class="mission-badge"><span aria-hidden="true"></span> FLIGHT SYSTEMS ONLINE</span>
+        </header>
+
+        <div class="menu-content">
+          <div class="hero-copy">
+            <p class="eyebrow"><span class="eyebrow-line"></span> YOUR NEXT MISSION STARTS HERE</p>
+            <h1 id="game-title">Rocket<br><span>Engineer</span></h1>
+            <p class="intro">The stars are waiting. Build your instincts, trust your instruments, and make every bit of fuel count.</p>
+
+            <nav class="menu-actions" aria-label="Main menu">
+              <button class="button button-primary" id="play-button" type="button">
+                <span>Play</span><span class="button-icon" aria-hidden="true">↗</span>
+              </button>
+              <button class="button button-secondary" id="instructions-button" type="button">
+                <span class="play-icon" aria-hidden="true">▶</span> Instructions
+              </button>
+              <button class="button button-exit" id="exit-button" type="button">Exit game</button>
+            </nav>
+            <p class="menu-message" id="menu-message" role="status" aria-live="polite"></p>
+          </div>
+
+          <aside class="objective-card" aria-label="Mission objective">
+            <div class="card-topline">
+              <span class="card-icon" aria-hidden="true">◎</span>
+              <span>LEVEL 1 · TRAINING</span>
+              <span class="card-index">01 / 01</span>
+            </div>
+            <p class="objective-label">BEGINNER FLIGHT</p>
+            <h2>Master the<br>flight basics.</h2>
+            <p class="objective-copy">Practice thrust and fuel control, reach the blue destination, and land on the wide green pad. Extra fuel and three minutes give you room to learn.</p>
+            <div class="card-divider"></div>
+            <div class="mission-readout">
+              <span class="readout-dot" aria-hidden="true"></span>
+              <span>TRAINING FLIGHT</span>
+              <span class="readout-value">BEGINNER</span>
+            </div>
+          </aside>
+        </div>
+
+        <footer class="menu-footer">
+          <span>DEEP SPACE DIVISION <span class="footer-separator">/</span> EARTH ORBIT</span>
+          <span class="footer-coordinate">34° 03' N&nbsp;&nbsp; 118° 15' W</span>
+        </footer>
+      </section>
+
+      <section class="flight-screen" id="flight-screen" aria-live="polite" hidden>
+        <div class="flight-status">
+          <div class="flight-header">
+            <p class="eyebrow">MISSION CONTROL</p>
+            <button class="button button-secondary sound-toggle" id="sound-toggle" type="button" aria-pressed="false">Sound: Off</button>
+          </div>
+          <h2>Level <span id="level-number">1</span> <span id="level-stage-label">training</span></h2>
+          <p class="flight-instruction" id="level-instruction">Set thrust to 50–65% with ↑ / ↓ or − / +. Space toggles the engine; fuel drains while it runs. Steer ← / → or A / D to the blue beacon, then the green pad.</p>
+          <div class="flight-readout">
+            <div class="state-readout">
+              <span>FLIGHT STATE</span>
+              <strong id="flight-state" data-state="idle">IDLE</strong>
+            </div>
+            <div class="telemetry-grid" role="group" aria-label="Flight telemetry">
+              <div class="telemetry-item">
+                <span>ALTITUDE</span>
+                <strong id="altitude-value">0 m</strong>
+              </div>
+              <div class="telemetry-item">
+                <span>VELOCITY · PX/S</span>
+                <strong id="velocity-value" data-direction="steady" aria-label="Vertical speed zero and lateral speed zero pixels per second">0 / 0</strong>
+              </div>
+              <div class="telemetry-item">
+                <span id="mission-time-label">TIME REMAINING</span>
+                <strong id="mission-time-value" role="timer" aria-label="Mission time remaining">03:00</strong>
+              </div>
+              <div class="telemetry-item">
+                <span id="score-level-label">LEVEL 1 SCORE</span>
+                <strong id="flight-score">0 PTS</strong>
+                <div class="score-meta">
+                  <span>PERFORMANCE</span>
+                  <strong id="performance-rating" data-rating="unrated">UNRATED</strong>
+                </div>
+                <small class="level-best-scores" id="level-best-scores" aria-label="Best scores for Levels 1 and 2">BESTS · L1 0 · L2 0</small>
+              </div>
+            </div>
+            <div class="throttle-readout">
+              <div class="fuel-label">
+                <span>ENGINE THRUST</span>
+                <strong id="thrust-value">0%</strong>
+              </div>
+              <div class="throttle-track" id="throttle-track" role="progressbar" aria-label="Engine thrust" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <span id="throttle-level"></span>
+              </div>
+            </div>
+            <div class="fuel-readout">
+              <div class="fuel-label">
+                <span>FUEL RESERVES</span>
+                <strong id="fuel-value">100%</strong>
+              </div>
+              <div class="fuel-track" id="fuel-track" role="progressbar" aria-label="Rocket fuel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+                <span id="fuel-level"></span>
+              </div>
+              <p class="fuel-warning" id="fuel-warning" role="status" aria-live="polite" hidden></p>
+            </div>
+            <div class="flight-condition" id="flight-condition" data-level="nominal" role="status" aria-live="polite">
+              <span class="condition-indicator" aria-hidden="true"></span>
+              <div>
+                <strong id="flight-condition-title">FLIGHT NOMINAL</strong>
+                <p id="flight-condition-detail">Velocity is within controlled flight limits.</p>
+              </div>
+            </div>
+            <div class="balance-readout">
+              <div class="fuel-label">
+                <span>FLIGHT BALANCE</span>
+                <strong id="balance-status" data-level="neutral" aria-live="polite">STANDBY</strong>
+              </div>
+              <p id="balance-detail">Set thrust above the lift threshold, then start the engine.</p>
+            </div>
+            <div class="stability-readout">
+              <div class="fuel-label">
+                <span>STABILITY BONUS</span>
+                <strong id="stability-value">0.0 / 3.0 SEC</strong>
+              </div>
+              <div class="stability-track" id="stability-track" role="progressbar" aria-label="Stable efficient flight streak" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0">
+                <span id="stability-level"></span>
+              </div>
+            </div>
+          </div>
+          <div class="throttle-controls" aria-label="Engine thrust controls">
+            <button class="throttle-adjust" id="decrease-thrust" type="button" aria-label="Decrease thrust by 5 percent">−</button>
+            <button class="button button-primary engine-button" id="engine-button" type="button" aria-pressed="false">Start engine</button>
+            <button class="throttle-adjust" id="increase-thrust" type="button" aria-label="Increase thrust by 5 percent">+</button>
+          </div>
+          <div class="steering-controls" aria-label="Rocket steering controls">
+            <button class="steer-button" id="steer-left" type="button" aria-label="Hold to steer left">←</button>
+            <span>STEER</span>
+            <button class="steer-button" id="steer-right" type="button" aria-label="Hold to steer right">→</button>
+          </div>
+          <button class="button button-secondary retry-button" id="retry-button" type="button" hidden>Reset rocket</button>
+          <p class="flight-message" id="flight-message" role="status" aria-live="polite">Ready on the launch platform.</p>
+          <button class="button button-secondary" id="menu-button" type="button">Back to menu</button>
+        </div>
+        <p class="hint" id="stage-hint">LEVEL 1 · BLUE BEACON → GREEN PAD</p>
+      </section>
+
+      <dialog class="instructions-dialog" id="instructions-dialog" aria-labelledby="instructions-title">
+        <button class="dialog-close" id="close-instructions" type="button" aria-label="Close instructions">×</button>
+        <p class="eyebrow"><span class="eyebrow-line"></span> FLIGHT SCHOOL</p>
+        <h2 id="instructions-title">A steady hand<br><span>reaches the stars.</span></h2>
+        <p class="dialog-intro">Start with Level 1 training: extra fuel, one debris hazard, and three minutes to practice. A safe landing unlocks Level 2, with an immediate launch countdown, shifting corridor, moving hazards and target, and a narrow moving pad.</p>
+        <ol class="instruction-list">
+          <li><span>01</span><p><strong>Set and ignite.</strong> Choose 50–65% thrust with ↑ / ↓ or − / +, then press Space. Fuel is used only while the engine runs.</p></li>
+          <li><span>02</span><p><strong>Practice steady flight.</strong> Hold 50–65% thrust for three seconds to earn a stability bonus. Use ← / → or A / D to steer around the single debris rock.</p></li>
+          <li><span>03</span><p><strong>Complete the flight.</strong> Reach the blue beacon, then land gently and accurately. A clean launch, stable flight, and fuel remaining at touchdown add points; you have three minutes. Press R to retry.</p></li>
+        </ol>
+        <button class="button button-primary dialog-done" id="done-instructions" type="button">Got it <span class="button-icon" aria-hidden="true">↗</span></button>
+      </dialog>
+
+      <dialog class="mission-result-dialog" id="mission-result-dialog" data-result="victory" data-level="1" aria-labelledby="mission-result-title">
+        <p class="eyebrow"><span class="eyebrow-line"></span> <span id="completion-level-label">LEVEL 1 · TRAINING VICTORY</span></p>
+        <h2 id="mission-result-title">Mission <span id="completion-result-title">successful.</span></h2>
+        <p class="completion-intro" id="completion-intro">Destination reached and landing confirmed. Here is your flight report.</p>
+        <p class="completion-failure-reason" id="completion-failure-reason" role="status" hidden></p>
+        <div class="completion-total">
+          <span>FINAL SCORE</span>
+          <strong id="completion-score">0 PTS</strong>
+        </div>
+        <div class="completion-performance">
+          <div class="completion-rating-row">
+            <span>PERFORMANCE RATING</span>
+            <strong id="completion-rating" data-rating="unrated">UNRATED</strong>
+          </div>
+          <p id="completion-performance-summary">Stable flight: 0 points · Fuel remaining: 100%.</p>
+        </div>
+        <div class="completion-breakdown" role="group" aria-label="Score breakdown">
+          <div class="completion-score-row">
+            <span>Successful launch</span>
+            <strong id="completion-launch-score">+0 PTS</strong>
+          </div>
+          <div class="completion-score-row">
+            <span>Stable flight reward</span>
+            <strong id="completion-stability-score">+0 PTS</strong>
+          </div>
+          <div class="completion-score-row">
+            <span>Fuel efficiency</span>
+            <strong id="completion-fuel-score">+0 PTS</strong>
+          </div>
+          <div class="completion-score-row">
+            <span>Fuel reserve objective</span>
+            <strong id="completion-fuel-reserve-score">+0 PTS</strong>
+          </div>
+          <div class="completion-score-row">
+            <span>Landing accuracy</span>
+            <strong id="completion-landing-score">0% · +0 PTS</strong>
+          </div>
+          <div class="completion-score-row">
+            <span>Destination + safe landing</span>
+            <strong id="completion-mission-score">+0 PTS</strong>
+          </div>
+        </div>
+        <p class="completion-fuel-summary" id="completion-fuel-summary"></p>
+        <div class="completion-actions">
+          <button class="button button-primary" id="next-level-button" type="button">Next level</button>
+          <button class="button button-secondary" id="completion-retry-button" type="button">Restart Level 1</button>
+          <button class="button button-secondary" id="completion-menu-button" type="button">Main menu</button>
+        </div>
+        <p class="next-level-message" id="next-level-message" role="status" aria-live="polite" hidden></p>
+      </dialog>
+    </main>
+    <script src="game.js"></script>
+  </body>
+</html>
