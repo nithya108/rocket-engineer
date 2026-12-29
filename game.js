@@ -1249,7 +1249,9 @@ function update(deltaTime) {
   game.elapsedTime += deltaTime;
   updateVisualEffects(deltaTime);
   const rocket = game.rocket;
-  if (game.mode === "playing" && rocket.state !== "idle" && rocket.state !== "failure" && rocket.state !== "landed") {
+  const activeFlight = rocket.state === "launching" || rocket.state === "flying" || rocket.state === "returning";
+  const levelTwoLaunchWindow = game.currentLevel === 2 && game.mode === "playing" && rocket.state === "idle";
+  if (game.mode === "playing" && (activeFlight || levelTwoLaunchWindow)) {
     game.levelTime += deltaTime;
   }
 
@@ -1280,8 +1282,6 @@ function update(deltaTime) {
     setRocketState("launching");
   }
 
-  const activeFlight = rocket.state === "launching" || rocket.state === "flying" || rocket.state === "returning";
-  const levelTwoLaunchWindow = game.currentLevel === 2 && game.mode === "playing" && rocket.state === "idle";
   if (activeFlight || levelTwoLaunchWindow) {
     rocket.timeRemaining = Math.max(0, rocket.timeRemaining - deltaTime);
     if (rocket.timeRemaining === 0) {
@@ -1800,6 +1800,7 @@ function resetRocket() {
   rocket.fuel = rocket.fuelCapacity;
   rocket.timeRemaining = getLevelSettings().timeLimit;
   game.levelTime = 0;
+  updateObstaclePositions();
   rocket.accelerationX = 0;
   rocket.accelerationY = 0;
   rocket.velocityX = 0;
@@ -1949,7 +1950,7 @@ window.addEventListener("pointerup", () => releaseSteering());
 window.addEventListener("pointercancel", () => releaseSteering());
 
 window.addEventListener("keydown", (event) => {
-  if (game.mode !== "playing") return;
+  if (game.mode !== "playing" || missionResultDialog.open) return;
   if (event.code === "Space") {
     event.preventDefault();
     if (!event.repeat) toggleEngine();
