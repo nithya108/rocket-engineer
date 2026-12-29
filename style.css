@@ -530,13 +530,67 @@ a {
   color: #ff9a9e;
 }
 
-.thrust-button {
-  width: 100%;
-  touch-action: none;
-  user-select: none;
+.throttle-track {
+  height: 7px;
+  margin-top: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(143, 162, 202, 0.18);
 }
 
-.thrust-button:disabled {
+.throttle-track span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #5ac9ff, #90e9ff 72%, #ffca6b);
+  box-shadow: 0 0 12px rgba(90, 201, 255, 0.32);
+  transition: width 100ms linear;
+}
+
+.throttle-controls {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  gap: 9px;
+}
+
+.throttle-adjust {
+  min-height: 49px;
+  border: 1px solid rgba(126, 201, 245, 0.35);
+  border-radius: 9px;
+  background: rgba(22, 42, 75, 0.9);
+  color: #a4e8ff;
+  cursor: pointer;
+  font-size: 1.4rem;
+  font-weight: 600;
+  transition: transform 160ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+
+.throttle-adjust:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: rgba(126, 219, 255, 0.8);
+  background: rgba(41, 79, 120, 0.95);
+}
+
+.throttle-adjust:focus-visible {
+  outline: 2px solid #8ce2ff;
+  outline-offset: 3px;
+}
+
+.engine-button {
+  width: 100%;
+  min-width: 0;
+}
+
+.engine-button[aria-pressed="true"] {
+  border-color: rgba(255, 189, 101, 0.78);
+  background: linear-gradient(110deg, #ffd37b, #ffae67);
+  box-shadow: 0 8px 26px rgba(235, 149, 49, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+  color: #291a12;
+}
+
+.engine-button:disabled,
+.throttle-adjust:disabled {
   cursor: not-allowed;
   filter: grayscale(0.7);
   opacity: 0.55;

@@ -67,11 +67,20 @@
         <div class="flight-status">
           <p class="eyebrow">MISSION CONTROL</p>
           <h2>Launch bay <span>active</span></h2>
-          <p class="flight-instruction">Hold the thrust button or Spacebar to burn fuel and lift off. Release to coast; press R to reset.</p>
+          <p class="flight-instruction">Use ↑ / ↓ or − / + to adjust thrust in 5% steps. Press Spacebar or the engine button to toggle thrust; press R to reset.</p>
           <div class="flight-readout">
             <div class="state-readout">
               <span>FLIGHT STATE</span>
               <strong id="flight-state" data-state="idle">IDLE</strong>
+            </div>
+            <div class="throttle-readout">
+              <div class="fuel-label">
+                <span>ENGINE THRUST</span>
+                <strong id="thrust-value">0%</strong>
+              </div>
+              <div class="throttle-track" id="throttle-track" role="progressbar" aria-label="Engine thrust" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                <span id="throttle-level"></span>
+              </div>
             </div>
             <div class="fuel-readout">
               <div class="fuel-label">
@@ -84,9 +93,11 @@
               <p class="fuel-warning" id="fuel-warning" role="status" aria-live="polite" hidden></p>
             </div>
           </div>
-          <button class="button button-primary thrust-button" id="thrust-button" type="button">
-            <span>Hold to thrust</span><span class="button-icon" aria-hidden="true">↑</span>
-          </button>
+          <div class="throttle-controls" aria-label="Engine thrust controls">
+            <button class="throttle-adjust" id="decrease-thrust" type="button" aria-label="Decrease thrust by 5 percent">−</button>
+            <button class="button button-primary engine-button" id="engine-button" type="button" aria-pressed="false">Start engine</button>
+            <button class="throttle-adjust" id="increase-thrust" type="button" aria-label="Increase thrust by 5 percent">+</button>
+          </div>
           <button class="button button-secondary retry-button" id="retry-button" type="button" hidden>Reset rocket</button>
           <p class="flight-message" id="flight-message" role="status" aria-live="polite">Ready on the launch platform.</p>
           <button class="button button-secondary" id="menu-button" type="button">Back to menu</button>
@@ -98,10 +109,10 @@
         <button class="dialog-close" id="close-instructions" type="button" aria-label="Close instructions">×</button>
         <p class="eyebrow"><span class="eyebrow-line"></span> FLIGHT SCHOOL</p>
         <h2 id="instructions-title">A steady hand<br><span>reaches the stars.</span></h2>
-        <p class="dialog-intro">Hold Spacebar or the thrust button to fire the engine. Release to coast and conserve fuel.</p>
+        <p class="dialog-intro">Set a throttle level, then engage the engine for a sustained burn. Adjust it at any time to balance lift and fuel use.</p>
         <ol class="instruction-list">
-          <li><span>01</span><p><strong>Watch your fuel.</strong> Every second of thrust uses precious reserves.</p></li>
-          <li><span>02</span><p><strong>Find your balance.</strong> Use short, controlled burns to build lift, then coast.</p></li>
+          <li><span>01</span><p><strong>Set the throttle.</strong> Use ↑ / ↓ or the − / + controls to change thrust in 5% steps.</p></li>
+          <li><span>02</span><p><strong>Manage fuel.</strong> Higher thrust lifts faster but consumes fuel faster; Spacebar toggles the engine.</p></li>
           <li><span>03</span><p><strong>Recover from a failure.</strong> If the rocket falls back to the platform, press R or Reset rocket.</p></li>
         </ol>
         <button class="button button-primary dialog-done" id="done-instructions" type="button">Got it <span class="button-icon" aria-hidden="true">↗</span></button>

@@ -4,6 +4,8 @@ const canvas = document.querySelector("#game-canvas");
 const context = canvas.getContext("2d");
 const MAX_FUEL = 100;
 const LOW_FUEL_THRESHOLD = 25;
+const THROTTLE_STEP = 5;
+const MAX_THRUST = 100;
 
 const game = {
   width: 0,
@@ -24,12 +26,13 @@ const game = {
     height: 126,
     angle: 0,
     thrust: 0,
+    throttle: 0,
+    engineActive: false,
     fuel: MAX_FUEL,
     velocityX: 0,
     velocityY: 0,
     state: "idle",
-    stateTime: 0,
-    thrusting: false
+    stateTime: 0
   }
 };
 
@@ -38,7 +41,12 @@ const fuelValue = document.querySelector("#fuel-value");
 const fuelTrack = document.querySelector("#fuel-track");
 const fuelLevel = document.querySelector("#fuel-level");
 const fuelWarning = document.querySelector("#fuel-warning");
-const thrustButton = document.querySelector("#thrust-button");
+const throttleValue = document.querySelector("#thrust-value");
+const throttleTrack = document.querySelector("#throttle-track");
+const throttleLevel = document.querySelector("#throttle-level");
+const engineButton = document.querySelector("#engine-button");
+const decreaseThrustButton = document.querySelector("#decrease-thrust");
+const increaseThrustButton = document.querySelector("#increase-thrust");
 const retryButton = document.querySelector("#retry-button");
 const flightMessage = document.querySelector("#flight-message");
 
@@ -585,7 +593,7 @@ function update(deltaTime) {
   }
 
   rocket.stateTime += deltaTime;
-  rocket.thrust = rocket.thrusting && rocket.fuel > 0 ? 1 : 0;
+  rocket.thrust = rocket.engineActive && rocket.fuel > 0 ? rocket.throttle / MAX_THRUST : 0;
 
   if (rocket.state === "idle" && rocket.thrust > 0) {
     setRocketState("launching");
@@ -596,12 +604,12 @@ function update(deltaTime) {
   }
 
   if (rocket.thrust > 0) {
-    rocket.fuel = Math.max(0, rocket.fuel - 28 * deltaTime);
-    rocket.velocityY -= 390 * deltaTime;
+    rocket.fuel = Math.max(0, rocket.fuel - 28 * rocket.thrust * deltaTime);
+    rocket.velocityY -= 390 * rocket.thrust * deltaTime;
     if (rocket.fuel === 0) {
-      rocket.thrusting = false;
+      rocket.engineActive = false;
       rocket.thrust = 0;
-      flightMessage.textContent = "Fuel depleted. The rocket is coasting.";
+      flightMessage.textContent = "Fuel depleted. The engine is offline.";
     }
   }
 
@@ -616,7 +624,7 @@ function update(deltaTime) {
   if (rocket.y + rocket.height / 2 >= platformY && rocket.velocityY > 0) {
     rocket.y = platformY - rocket.height / 2;
     rocket.velocityY = 0;
-    rocket.thrusting = false;
+    rocket.engineActive = false;
     rocket.thrust = 0;
     setRocketState("failure");
   }
@@ -630,14 +638,14 @@ function update(deltaTime) {
 }
 
 function updateFuelReadout() {
-  const fuelAmount = Math.max(0, Math.min(MAX_FUEL, game.rocket.fuel));
+  const rocket = game.rocket;
+  const fuelAmount = Math.max(0, Math.min(MAX_FUEL, rocket.fuel));
   const exactPercent = fuelAmount / MAX_FUEL * 100;
   const fuelPercent = Math.round(exactPercent);
   fuelValue.textContent = `${fuelPercent}%`;
   fuelLevel.style.width = `${exactPercent}%`;
   fuelLevel.classList.toggle("low-fuel", fuelPercent <= LOW_FUEL_THRESHOLD);
   fuelTrack.setAttribute("aria-valuenow", String(fuelPercent));
-  thrustButton.disabled = game.rocket.state === "failure" || fuelAmount === 0;
 
   const warningText = fuelAmount === 0
     ? "FUEL EMPTY — ENGINE OFFLINE"
@@ -649,6 +657,30 @@ function updateFuelReadout() {
   }
   fuelWarning.hidden = warningText === "";
   fuelWarning.dataset.level = fuelAmount === 0 ? "empty" : "low";
+  updateThrottleReadout();
+  syncThrottleControls();
+}
+
+function updateThrottleReadout() {
+  const throttle = game.rocket.throttle;
+  const throttlePercent = Math.round(throttle);
+  throttleValue.textContent = `${throttlePercent}%`;
+  throttleLevel.style.width = `${throttle}%`;
+  throttleTrack.setAttribute("aria-valuenow", String(throttlePercent));
+}
+
+function syncThrottleControls() {
+  const rocket = game.rocket;
+  const controlsUnavailable = rocket.state === "failure" || rocket.fuel <= 0;
+  engineButton.disabled = controlsUnavailable;
+  decreaseThrustButton.disabled = controlsUnavailable || rocket.throttle <= 0;
+  increaseThrustButton.disabled = controlsUnavailable || rocket.throttle >= MAX_THRUST;
+  engineButton.setAttribute("aria-pressed", String(rocket.engineActive));
+  engineButton.textContent = rocket.fuel <= 0
+    ? "Fuel empty"
+    : rocket.engineActive
+      ? "Stop engine"
+      : "Start engine";
 }
 
 function setRocketState(state) {
@@ -658,7 +690,6 @@ function setRocketState(state) {
   flightStateLabel.textContent = state.toUpperCase();
   flightStateLabel.dataset.state = state;
   retryButton.hidden = state !== "failure";
-  thrustButton.disabled = state === "failure" || rocket.fuel <= 0;
 
   const messages = {
     idle: "Ready on the launch platform.",
@@ -667,6 +698,7 @@ function setRocketState(state) {
     failure: "Launch failed: the rocket returned to the platform."
   };
   flightMessage.textContent = messages[state];
+  syncThrottleControls();
 }
 
 function resetRocket() {
@@ -676,22 +708,52 @@ function resetRocket() {
   rocket.y = game.height * 0.84 - rocket.height / 2;
   rocket.angle = 0;
   rocket.thrust = 0;
-  rocket.thrusting = false;
+  rocket.throttle = 0;
+  rocket.engineActive = false;
   rocket.fuel = MAX_FUEL;
   rocket.velocityX = 0;
   rocket.velocityY = 0;
   setRocketState("idle");
+  updateThrottleReadout();
   updateFuelReadout();
 }
 
-function engageThrust() {
+function adjustThrottle(amount) {
   const rocket = game.rocket;
   if (game.mode !== "playing" || rocket.state === "failure" || rocket.fuel <= 0) return;
-  rocket.thrusting = true;
+
+  const nextThrottle = Math.max(0, Math.min(MAX_THRUST, rocket.throttle + amount));
+  if (nextThrottle === rocket.throttle) return;
+
+  rocket.throttle = nextThrottle;
+  updateThrottleReadout();
+  syncThrottleControls();
+  flightMessage.textContent = rocket.engineActive
+    ? `Engine active at ${nextThrottle}% thrust.`
+    : `Thrust set to ${nextThrottle}%. Start the engine when ready.`;
 }
 
-function releaseThrust() {
-  game.rocket.thrusting = false;
+function toggleEngine() {
+  const rocket = game.rocket;
+  if (game.mode !== "playing" || rocket.state === "failure" || rocket.fuel <= 0) return;
+
+  if (!rocket.engineActive && rocket.throttle === 0) {
+    flightMessage.textContent = "Increase thrust above 0% before starting the engine.";
+    return;
+  }
+
+  rocket.engineActive = !rocket.engineActive;
+  syncThrottleControls();
+  flightMessage.textContent = rocket.engineActive
+    ? `Engine active at ${rocket.throttle}% thrust.`
+    : "Engine stopped. Adjust thrust or restart when ready.";
+}
+
+function stopEngine() {
+  if (!game.rocket.engineActive) return;
+  game.rocket.engineActive = false;
+  syncThrottleControls();
+  flightMessage.textContent = "Engine stopped after focus changed.";
 }
 
 function gameLoop(timestamp) {
@@ -728,28 +790,27 @@ document.querySelector("#menu-button").addEventListener("click", () => {
   document.querySelector("#play-button").focus();
 });
 
-thrustButton.addEventListener("pointerdown", (event) => {
-  event.preventDefault();
-  engageThrust();
-});
-window.addEventListener("pointerup", releaseThrust);
-window.addEventListener("pointercancel", releaseThrust);
-thrustButton.addEventListener("lostpointercapture", releaseThrust);
+decreaseThrustButton.addEventListener("click", () => adjustThrottle(-THROTTLE_STEP));
+increaseThrustButton.addEventListener("click", () => adjustThrottle(THROTTLE_STEP));
+engineButton.addEventListener("click", toggleEngine);
 retryButton.addEventListener("click", resetRocket);
 
 window.addEventListener("keydown", (event) => {
   if (game.mode !== "playing") return;
   if (event.code === "Space") {
     event.preventDefault();
-    engageThrust();
-  } else if (event.key.toLowerCase() === "r") {
+    if (!event.repeat) toggleEngine();
+  } else if (event.code === "ArrowUp" || event.code === "KeyW" || event.code === "Equal" || event.code === "NumpadAdd") {
+    event.preventDefault();
+    adjustThrottle(THROTTLE_STEP);
+  } else if (event.code === "ArrowDown" || event.code === "KeyS" || event.code === "Minus" || event.code === "NumpadSubtract") {
+    event.preventDefault();
+    adjustThrottle(-THROTTLE_STEP);
+  } else if (event.key.toLowerCase() === "r" && !event.repeat) {
     resetRocket();
   }
 });
-window.addEventListener("keyup", (event) => {
-  if (event.code === "Space") releaseThrust();
-});
-window.addEventListener("blur", releaseThrust);
+window.addEventListener("blur", stopEngine);
 
 document.querySelector("#instructions-button").addEventListener("click", () => {
   instructionsDialog.showModal();
