@@ -87,6 +87,11 @@ const game = {
   galaxies: [],
   obstacles: [],
   parallaxOffset: 0,
+  particles: [],
+  launchGlow: 0,
+  impactFlash: 0,
+  screenShake: 0,
+  soundEnabled: false,
   levelBestScores: { 1: 0, 2: 0 },
   rocket: {
     x: 0,
@@ -139,6 +144,7 @@ const throttleValue = document.querySelector("#thrust-value");
 const throttleTrack = document.querySelector("#throttle-track");
 const throttleLevel = document.querySelector("#throttle-level");
 const engineButton = document.querySelector("#engine-button");
+const soundToggle = document.querySelector("#sound-toggle");
 const decreaseThrustButton = document.querySelector("#decrease-thrust");
 const increaseThrustButton = document.querySelector("#increase-thrust");
 const steerLeftButton = document.querySelector("#steer-left");
@@ -168,6 +174,8 @@ const completionLevelLabel = document.querySelector("#completion-level-label");
 const completionIntro = document.querySelector("#completion-intro");
 const nextLevelButton = document.querySelector("#next-level-button");
 const completionRetryButton = document.querySelector("#completion-retry-button");
+let audioContext = null;
+let engineAudio = null;
 
 function getLevelSettings() {
   return LEVEL_SETTINGS[game.currentLevel];
@@ -201,6 +209,128 @@ function updateScoreHUD() {
   performanceRating.textContent = rating.label;
   performanceRating.dataset.rating = rating.key;
   levelBestScores.textContent = `BESTS · L1 ${game.levelBestScores[1]} · L2 ${game.levelBestScores[2]}`;
+}
+
+function updateSoundButton() {
+  const supported = typeof window.AudioContext === "function"
+    || typeof window.webkitAudioContext === "function";
+  soundToggle.disabled = !supported;
+  soundToggle.textContent = `Sound: ${game.soundEnabled ? "On" : "Off"}`;
+  soundToggle.setAttribute("aria-pressed", String(game.soundEnabled));
+  soundToggle.setAttribute("aria-label", game.soundEnabled ? "Turn sound off" : "Turn sound on");
+  soundToggle.title = supported ? "Toggle game sound effects" : "Sound is not supported in this browser";
+}
+
+function reportAudioFailure(error) {
+  game.soundEnabled = false;
+  updateSoundButton();
+  flightMessage.textContent = "Sound could not be enabled. Check your browser audio permissions.";
+  console.error("Rocket Engineer audio could not be enabled.", error);
+}
+
+function toggleSound() {
+  if (game.soundEnabled) {
+    game.soundEnabled = false;
+    updateSoundButton();
+    stopEngineAudio();
+    return;
+  }
+
+  const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextConstructor) {
+    flightMessage.textContent = "Sound is not supported in this browser.";
+    return;
+  }
+
+  try {
+    if (!audioContext) audioContext = new AudioContextConstructor();
+    game.soundEnabled = true;
+    updateSoundButton();
+    audioContext.resume().then(() => {
+      if (!game.soundEnabled) return;
+      playSoundEffect("soundOn");
+      syncEngineAudio();
+    }, reportAudioFailure);
+  } catch (error) {
+    reportAudioFailure(error);
+  }
+}
+
+function playSoundEffect(effectName) {
+  if (!game.soundEnabled || !audioContext || audioContext.state !== "running") return;
+
+  const cues = {
+    soundOn: { start: 660, end: 880, duration: 0.13, type: "sine", volume: 0.035 },
+    ignition: { start: 150, end: 360, duration: 0.2, type: "triangle", volume: 0.055 },
+    engineOff: { start: 420, end: 220, duration: 0.12, type: "sine", volume: 0.035 },
+    launch: { start: 380, end: 920, duration: 0.42, type: "triangle", volume: 0.065 },
+    fuelWarning: { start: 620, end: 390, duration: 0.28, type: "sine", volume: 0.05 },
+    countdown: { start: 920, end: 720, duration: 0.17, type: "sine", volume: 0.045 },
+    critical: { start: 1040, end: 520, duration: 0.34, type: "sawtooth", volume: 0.055 },
+    collision: { start: 155, end: 48, duration: 0.48, type: "sawtooth", volume: 0.075 },
+    failure: { start: 260, end: 90, duration: 0.38, type: "triangle", volume: 0.06 },
+    success: { start: 440, end: 990, duration: 0.52, type: "sine", volume: 0.06 }
+  };
+  const cue = cues[effectName];
+  if (!cue) return;
+
+  const now = audioContext.currentTime;
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+  oscillator.type = cue.type;
+  oscillator.frequency.setValueAtTime(cue.start, now);
+  oscillator.frequency.exponentialRampToValueAtTime(cue.end, now + cue.duration);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(cue.volume, now + 0.025);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + cue.duration);
+  oscillator.connect(gain);
+  gain.connect(audioContext.destination);
+  oscillator.onended = () => {
+    oscillator.disconnect();
+    gain.disconnect();
+  };
+  oscillator.start(now);
+  oscillator.stop(now + cue.duration + 0.02);
+}
+
+function syncEngineAudio() {
+  if (!game.soundEnabled || !audioContext || audioContext.state !== "running") return;
+  const rocket = game.rocket;
+  const shouldRun = game.mode === "playing" && rocket.engineActive && rocket.fuel > 0;
+  if (!shouldRun) {
+    stopEngineAudio();
+    return;
+  }
+
+  if (!engineAudio) {
+    const oscillator = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    oscillator.type = "triangle";
+    gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
+    oscillator.connect(gain);
+    gain.connect(audioContext.destination);
+    oscillator.start();
+    engineAudio = { oscillator, gain };
+  }
+
+  const now = audioContext.currentTime;
+  engineAudio.oscillator.frequency.setTargetAtTime(62 + rocket.thrust * 118, now, 0.08);
+  engineAudio.gain.gain.setTargetAtTime(0.012 + rocket.thrust * 0.035, now, 0.08);
+}
+
+function stopEngineAudio() {
+  if (!engineAudio) return;
+  const audio = engineAudio;
+  engineAudio = null;
+  if (!audioContext || audioContext.state === "closed") return;
+
+  const stopAt = audioContext.currentTime + 0.18;
+  audio.gain.gain.setTargetAtTime(0.0001, audioContext.currentTime, 0.035);
+  audio.oscillator.onended = () => {
+    audio.oscillator.disconnect();
+    audio.gain.disconnect();
+  };
+  audio.oscillator.stop(stopAt);
 }
 
 function resizeCanvas() {
@@ -273,6 +403,11 @@ function createSpaceObjects() {
 
 function drawBackground(time) {
   context.clearRect(0, 0, game.width, game.height);
+  context.save();
+  if (game.screenShake > 0) {
+    const shake = game.screenShake * 7;
+    context.translate(Math.sin(time * 73) * shake, Math.cos(time * 61) * shake * 0.65);
+  }
 
   drawNebulae(time);
   for (const galaxy of game.galaxies) drawGalaxy(galaxy, time);
@@ -296,7 +431,14 @@ function drawBackground(time) {
   drawObstacles(time);
   drawDestinationZone(time);
   drawHorizon();
+  drawParticles();
   drawRocket();
+  context.restore();
+
+  if (game.impactFlash > 0) {
+    context.fillStyle = `rgba(255, 235, 220, ${game.impactFlash * 0.38})`;
+    context.fillRect(0, 0, game.width, game.height);
+  }
 }
 
 function drawNebulae(time) {
@@ -800,6 +942,50 @@ function drawFailureSmoke(time) {
   context.globalAlpha = 1;
 }
 
+function spawnParticleBurst(x, y, count, colors, speed, lifetime) {
+  for (let index = 0; index < count && game.particles.length < 120; index += 1) {
+    const angle = Math.random() * Math.PI * 2;
+    const velocity = speed * (0.4 + Math.random() * 0.8);
+    const life = lifetime * (0.65 + Math.random() * 0.7);
+    game.particles.push({
+      x,
+      y,
+      velocityX: Math.cos(angle) * velocity,
+      velocityY: Math.sin(angle) * velocity,
+      life,
+      maxLife: life,
+      radius: 1.2 + Math.random() * 2.4,
+      color: colors[Math.floor(Math.random() * colors.length)]
+    });
+  }
+}
+
+function updateVisualEffects(deltaTime) {
+  game.launchGlow = Math.max(0, game.launchGlow - deltaTime);
+  game.impactFlash = Math.max(0, game.impactFlash - deltaTime);
+  game.screenShake = Math.max(0, game.screenShake - deltaTime * 1.8);
+  for (const particle of game.particles) {
+    particle.x += particle.velocityX * deltaTime;
+    particle.y += particle.velocityY * deltaTime;
+    particle.velocityX *= Math.max(0, 1 - deltaTime * 1.8);
+    particle.velocityY = particle.velocityY * Math.max(0, 1 - deltaTime * 1.2) + 32 * deltaTime;
+    particle.life -= deltaTime;
+  }
+  game.particles = game.particles.filter((particle) => particle.life > 0);
+}
+
+function drawParticles() {
+  context.save();
+  for (const particle of game.particles) {
+    context.globalAlpha = Math.max(0, particle.life / particle.maxLife);
+    context.fillStyle = particle.color;
+    context.beginPath();
+    context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+    context.fill();
+  }
+  context.restore();
+}
+
 function drawRocket() {
   const rocket = game.rocket;
   const baseY = game.height * 0.84;
@@ -829,20 +1015,41 @@ function drawRocket() {
   context.translate(rocket.x + shakeX, rocket.y + bob);
   context.rotate(angle);
 
+  if (game.launchGlow > 0) {
+    const glowRadius = rocket.width * 2.6;
+    const glow = context.createRadialGradient(0, 0, 2, 0, 0, glowRadius);
+    glow.addColorStop(0, `rgba(137, 226, 255, ${game.launchGlow * 0.42})`);
+    glow.addColorStop(1, "rgba(80, 175, 255, 0)");
+    context.fillStyle = glow;
+    context.beginPath();
+    context.arc(0, 0, glowRadius, 0, Math.PI * 2);
+    context.fill();
+  }
+
   if (rocket.thrust > 0) {
-    const flameLength = 21 + Math.sin(animationTime * 34) * 7 + rocket.thrust * 5;
+    const intensity = Math.max(0, Math.min(1, rocket.thrust));
+    const flicker = Math.sin(animationTime * 39) + Math.sin(animationTime * 23 + 1.3) * 0.35;
+    const flameLength = 14 + intensity * 42 + flicker * (2 + intensity * 3);
+    const flameWidth = 3 + intensity * 5;
+    context.globalAlpha = 0.32 + intensity * 0.28;
+    context.fillStyle = "rgba(81, 194, 255, 0.35)";
+    context.beginPath();
+    context.ellipse(0, 61 + flameLength * 0.3, flameWidth * 1.8, flameLength * 0.44, 0, 0, Math.PI * 2);
+    context.fill();
+    context.globalAlpha = 1;
+
     const flame = context.createLinearGradient(0, 54, 0, 54 + flameLength);
-    flame.addColorStop(0, "#e9fbff");
-    flame.addColorStop(0.2, "#7de5ff");
-    flame.addColorStop(0.62, "#ffcb68");
+    flame.addColorStop(0, "#f5fcff");
+    flame.addColorStop(0.17, "#7de5ff");
+    flame.addColorStop(0.55, intensity > 0.55 ? "#ffd56d" : "#8ce9ff");
     flame.addColorStop(1, "rgba(255, 104, 73, 0)");
     context.fillStyle = flame;
     context.beginPath();
     context.moveTo(-8, 52);
-    context.quadraticCurveTo(-7, 59, -3, 58 + flameLength);
+    context.quadraticCurveTo(-flameWidth, 59, -flameWidth * 0.35, 58 + flameLength);
     context.lineTo(0, 62 + flameLength);
-    context.lineTo(3, 58 + flameLength);
-    context.quadraticCurveTo(7, 59, 8, 52);
+    context.lineTo(flameWidth * 0.35, 58 + flameLength);
+    context.quadraticCurveTo(flameWidth, 59, 8, 52);
     context.closePath();
     context.fill();
   } else if (rocket.state === "failure") {
@@ -1016,10 +1223,26 @@ function crashRocket(reason) {
   rocket.accelerationX = 0;
   rocket.accelerationY = 0;
   setRocketState("failure");
+  game.impactFlash = 0.42;
+  game.screenShake = 0.5;
+  spawnParticleBurst(
+    rocket.x,
+    rocket.y,
+    26,
+    ["#ff896f", "#ffd16f", "#e7f2ff"],
+    115,
+    0.62
+  );
+  const lowercaseReason = reason.toLowerCase();
+  const collision = lowercaseReason.includes("collision")
+    || lowercaseReason.includes("crossed the safe flight corridor");
+  playSoundEffect(collision ? "collision" : "failure");
+  syncEngineAudio();
 }
 
 function update(deltaTime) {
   game.elapsedTime += deltaTime;
+  updateVisualEffects(deltaTime);
   const rocket = game.rocket;
   if (game.mode === "playing" && rocket.state !== "idle" && rocket.state !== "failure" && rocket.state !== "landed") {
     game.levelTime += deltaTime;
@@ -1084,6 +1307,7 @@ function update(deltaTime) {
       flightMessage.textContent = "Fuel depleted. The engine is offline.";
     }
   }
+  syncEngineAudio();
 
   const thrustForce = MAX_ENGINE_FORCE * rocket.thrust;
   rocket.accelerationX = (rocket.steering * STEERING_FORCE - rocket.velocityX * AIR_DRAG) / rocket.mass;
@@ -1104,6 +1328,17 @@ function update(deltaTime) {
       rocket.launchBonusAwarded = true;
       rocket.flightScore += SUCCESSFUL_LAUNCH_BONUS;
       flightMessage.textContent = `Successful launch! +${SUCCESSFUL_LAUNCH_BONUS} points.`;
+      game.launchGlow = 0.52;
+      game.screenShake = Math.max(game.screenShake, 0.16);
+      spawnParticleBurst(
+        rocket.x,
+        rocket.y + rocket.height * 0.42,
+        18,
+        ["#8de6ff", "#fff0a5", "#ff9b72"],
+        72,
+        0.48
+      );
+      playSoundEffect("launch");
     }
   }
 
@@ -1237,7 +1472,11 @@ function updateFlightHUD() {
       ? "warning"
       : "normal";
   if (missionTimeValue.textContent !== timeText) missionTimeValue.textContent = timeText;
-  if (missionTimeValue.dataset.level !== timeLevel) missionTimeValue.dataset.level = timeLevel;
+  if (missionTimeValue.dataset.level !== timeLevel) {
+    missionTimeValue.dataset.level = timeLevel;
+    if (timeLevel === "warning") playSoundEffect("countdown");
+    if (timeLevel === "critical") playSoundEffect("critical");
+  }
   const timeLabel = launchWindowActive ? "LAUNCH WINDOW" : "TIME REMAINING";
   if (missionTimeLabel.textContent !== timeLabel) missionTimeLabel.textContent = timeLabel;
   const timeAriaLabel = launchWindowActive ? "Level 2 launch window countdown" : "Mission time remaining";
@@ -1300,6 +1539,7 @@ function showLevelCompleteScreen() {
   const result = rocket.completion;
   if (!result || levelCompleteDialog.open) return;
 
+  playSoundEffect("success");
   game.levelBestScores[game.currentLevel] = Math.max(
     game.levelBestScores[game.currentLevel],
     Math.floor(rocket.flightScore)
@@ -1341,8 +1581,10 @@ function updateFuelReadout() {
     : fuelPercent <= LOW_FUEL_THRESHOLD
       ? "LOW FUEL — EASE OFF THE THRUST"
       : "";
-  if (fuelWarning.textContent !== warningText) {
+  const warningChanged = fuelWarning.textContent !== warningText;
+  if (warningChanged) {
     fuelWarning.textContent = warningText;
+    if (warningText !== "") playSoundEffect(fuelAmount === 0 ? "critical" : "fuelWarning");
   }
   fuelWarning.hidden = warningText === "";
   fuelWarning.dataset.level = fuelAmount === 0 ? "empty" : "low";
@@ -1499,6 +1741,10 @@ function setRocketState(state) {
 function resetRocket() {
   const rocket = game.rocket;
   game.parallaxOffset = 0;
+  game.particles = [];
+  game.launchGlow = 0;
+  game.impactFlash = 0;
+  game.screenShake = 0;
   rocket.x = game.launchX;
   rocket.y = game.height * 0.84 - rocket.height / 2;
   rocket.angle = 0;
@@ -1523,6 +1769,7 @@ function resetRocket() {
   rocket.failureReason = "";
   rocket.destinationReached = false;
   setRocketState("idle");
+  syncEngineAudio();
   updateThrottleReadout();
   updateFlightRewards(0);
   updateFuelReadout();
@@ -1555,6 +1802,8 @@ function toggleEngine() {
 
   rocket.engineActive = !rocket.engineActive;
   syncThrottleControls();
+  playSoundEffect(rocket.engineActive ? "ignition" : "engineOff");
+  syncEngineAudio();
   flightMessage.textContent = rocket.engineActive
     ? `Engine active at ${rocket.throttle}% thrust.`
     : "Engine stopped. Adjust thrust or restart when ready.";
@@ -1564,6 +1813,7 @@ function stopEngine() {
   if (!game.rocket.engineActive) return;
   game.rocket.engineActive = false;
   syncThrottleControls();
+  syncEngineAudio();
   flightMessage.textContent = "Engine stopped after focus changed.";
 }
 
@@ -1627,6 +1877,7 @@ document.querySelector("#menu-button").addEventListener("click", () => {
 decreaseThrustButton.addEventListener("click", () => adjustThrottle(-THROTTLE_STEP));
 increaseThrustButton.addEventListener("click", () => adjustThrottle(THROTTLE_STEP));
 engineButton.addEventListener("click", toggleEngine);
+soundToggle.addEventListener("click", toggleSound);
 retryButton.addEventListener("click", resetRocket);
 document.querySelector("#next-level-button").addEventListener("click", () => {
   startLevel(2);
@@ -1702,6 +1953,7 @@ document.querySelector("#exit-button").addEventListener("click", () => {
   menuMessage.textContent = "You can close this browser tab to exit the game.";
 });
 
+updateSoundButton();
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
 window.requestAnimationFrame(gameLoop);

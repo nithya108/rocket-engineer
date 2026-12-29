@@ -65,7 +65,10 @@
 
       <section class="flight-screen" id="flight-screen" aria-live="polite" hidden>
         <div class="flight-status">
-          <p class="eyebrow">MISSION CONTROL</p>
+          <div class="flight-header">
+            <p class="eyebrow">MISSION CONTROL</p>
+            <button class="button button-secondary sound-toggle" id="sound-toggle" type="button" aria-pressed="false">Sound: Off</button>
+          </div>
           <h2>Level <span id="level-number">1</span> <span id="level-stage-label">training</span></h2>
           <p class="flight-instruction" id="level-instruction">Set thrust to 50–65% with ↑ / ↓ or − / +. Space toggles the engine; fuel drains while it runs. Steer ← / → or A / D to the blue beacon, then the green pad.</p>
           <div class="flight-readout">
