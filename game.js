@@ -46,6 +46,7 @@ const LEVEL_SETTINGS = {
     landingZoneMinimum: 120,
     destinationScale: 1,
     shiftingCorridor: false,
+    movingLandingZone: false,
     stageLabel: "training",
     instruction: "Set thrust to 50–65% with ↑ / ↓ or − / +. Space toggles the engine; fuel drains while it runs. Steer ← / → or A / D to the blue beacon, then the green pad.",
     stageHint: "LEVEL 1 · BLUE BEACON → GREEN PAD"
@@ -61,9 +62,10 @@ const LEVEL_SETTINGS = {
     landingZoneMinimum: 110,
     destinationScale: 0.7,
     shiftingCorridor: true,
+    movingLandingZone: true,
     stageLabel: "shifting stage",
-    instruction: "Level 2 countdown starts immediately. Launch before 00:00; hold 55–60% thrust to conserve fuel, steer through the shifting corridor and debris to the moving beacon, then land gently on the narrow pad.",
-    stageHint: "LEVEL 2 · SHIFTING CORRIDOR · PRECISION PAD"
+    instruction: "Level 2 countdown starts immediately. Launch before 00:00; hold 55–60% thrust to conserve fuel, steer through moving debris to the moving beacon, then land gently on the shifting pad.",
+    stageHint: "LEVEL 2 · MOVING DEBRIS · SHIFTING PAD"
   }
 };
 
@@ -162,6 +164,10 @@ function getLevelSettings() {
   return LEVEL_SETTINGS[game.currentLevel];
 }
 
+function clamp(value, minimum, maximum) {
+  return Math.max(minimum, Math.min(maximum, value));
+}
+
 function updateLevelUI() {
   const settings = getLevelSettings();
   levelNumber.textContent = String(game.currentLevel);
@@ -220,9 +226,9 @@ function createSpaceObjects() {
   const obstacleSpecs = game.currentLevel === 1
     ? [{ x: 0.88, y: 0.58, radius: 0.019, drift: 0.004, phase: 0.7 }]
     : [
-        { x: 0.88, y: 0.58, radius: 0.024, drift: 0.018, phase: 0.7 },
-        { x: 0.56, y: 0.45, radius: 0.025, drift: 0.018, phase: 2.2 },
-        { x: 0.42, y: 0.3, radius: 0.022, drift: 0.014, phase: 1.3 }
+        { x: 0.88, y: 0.58, radius: 0.024, driftX: 0.018, driftY: 0.012, motionRate: 0.62, verticalRate: 0.8, phase: 0.7 },
+        { x: 0.56, y: 0.45, radius: 0.025, driftX: 0.025, driftY: 0.01, motionRate: 0.48, verticalRate: 0.9, phase: 2.2 },
+        { x: 0.42, y: 0.3, radius: 0.022, driftX: 0.016, driftY: 0.014, motionRate: 0.72, verticalRate: 0.65, phase: 1.3 }
       ];
   game.obstacles = obstacleSpecs.map((obstacle) => ({
     baseX: game.width * obstacle.x,
@@ -230,7 +236,10 @@ function createSpaceObjects() {
     x: game.width * obstacle.x,
     y: game.height * obstacle.y,
     radius: size * obstacle.radius,
-    drift: size * obstacle.drift,
+    driftX: size * (obstacle.driftX === undefined ? obstacle.drift : obstacle.driftX),
+    driftY: size * (obstacle.driftY === undefined ? obstacle.drift * 0.35 : obstacle.driftY),
+    motionRate: obstacle.motionRate === undefined ? (game.currentLevel === 2 ? 0.62 : 0.3) : obstacle.motionRate,
+    verticalRate: obstacle.verticalRate === undefined ? 0.8 : obstacle.verticalRate,
     phase: obstacle.phase
   }));
 }
@@ -640,11 +649,21 @@ function drawSafeCorridor() {
 function getLandingZone() {
   const settings = getLevelSettings();
   const width = Math.max(settings.landingZoneMinimum, game.width * settings.landingZoneWidth);
+  const phase = game.levelTime * 0.22 + 0.6;
+  const desiredCenterX = game.width * (0.28 + Math.sin(phase) * 0.1);
+  const minimumCenterX = Math.min(game.width / 2, width / 2 + 12);
+  const maximumCenterX = Math.max(minimumCenterX, game.width - width / 2 - 12);
+  const centerX = settings.movingLandingZone
+    ? clamp(desiredCenterX, minimumCenterX, maximumCenterX)
+    : game.width * 0.28;
   return {
-    centerX: game.width * 0.28,
+    centerX,
     width,
-    left: game.width * 0.28 - width / 2,
-    right: game.width * 0.28 + width / 2
+    left: centerX - width / 2,
+    right: centerX + width / 2,
+    velocityX: settings.movingLandingZone && centerX === desiredCenterX
+      ? game.width * 0.1 * 0.22 * Math.cos(phase)
+      : 0
   };
 }
 
@@ -680,11 +699,10 @@ function drawLandingZone(horizonY) {
   context.fillStyle = "rgba(174, 255, 218, 0.78)";
   context.font = "600 8px ui-sans-serif, system-ui, sans-serif";
   context.textAlign = "center";
-  context.fillText(
-    getLevelSettings().shiftingCorridor ? "PRECISION PAD" : "LANDING ZONE · LOW SPEED",
-    zone.centerX,
-    padY - 18
-  );
+  const zoneLabel = getLevelSettings().movingLandingZone
+    ? "MOVING PRECISION PAD"
+    : "LANDING ZONE · LOW SPEED";
+  context.fillText(zoneLabel, zone.centerX, padY - 18);
   context.restore();
 }
 
@@ -913,11 +931,23 @@ function drawRocket() {
 }
 
 function updateObstaclePositions() {
-  const motionRate = game.currentLevel === 2 ? 0.62 : 0.3;
+  const horizonY = game.height * 0.84;
   for (const obstacle of game.obstacles) {
-    const time = game.levelTime * motionRate + obstacle.phase;
-    obstacle.x = obstacle.baseX + Math.sin(time) * obstacle.drift;
-    obstacle.y = obstacle.baseY + Math.cos(time * 0.8) * obstacle.drift * 0.35;
+    const time = game.levelTime * obstacle.motionRate + obstacle.phase;
+    const horizontalMargin = Math.min(obstacle.radius + 10, game.width / 2);
+    const verticalMargin = Math.min(obstacle.radius + 10, horizonY / 2);
+    const minY = verticalMargin;
+    const maxY = Math.max(minY, horizonY - obstacle.radius - 10);
+    obstacle.x = clamp(
+      obstacle.baseX + Math.sin(time) * obstacle.driftX,
+      horizontalMargin,
+      Math.max(horizontalMargin, game.width - horizontalMargin)
+    );
+    obstacle.y = clamp(
+      obstacle.baseY + Math.cos(time * obstacle.verticalRate) * obstacle.driftY,
+      minY,
+      maxY
+    );
   }
 }
 
@@ -1066,8 +1096,9 @@ function update(deltaTime) {
     const landingAccuracy = getLandingAccuracy(rocket, landingZone);
     const insideLandingZone = rocket.x - collisionHalfWidth >= landingZone.left
       && rocket.x + collisionHalfWidth <= landingZone.right;
+    const relativeHorizontalSpeed = rocket.velocityX - landingZone.velocityX;
     const gentleTouchdown = rocket.velocityY <= MAX_LANDING_VERTICAL_SPEED
-      && Math.abs(rocket.velocityX) <= MAX_LANDING_HORIZONTAL_SPEED;
+      && Math.abs(relativeHorizontalSpeed) <= MAX_LANDING_HORIZONTAL_SPEED;
 
     rocket.y = platformY - rocket.height / 2;
     if (rocket.destinationReached && insideLandingZone && gentleTouchdown) {
