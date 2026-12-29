@@ -485,7 +485,11 @@ a {
   color: #ff8c91;
 }
 
-.state-readout strong[data-state="success"] {
+.state-readout strong[data-state="returning"] {
+  color: #ffd18b;
+}
+
+.state-readout strong[data-state="landed"] {
   color: #72e6bb;
 }
 
@@ -645,11 +649,57 @@ a {
 }
 
 .engine-button:disabled,
-.throttle-adjust:disabled {
+.throttle-adjust:disabled,
+.steer-button:disabled {
   cursor: not-allowed;
   filter: grayscale(0.7);
   opacity: 0.55;
   transform: none;
+}
+
+.steering-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin: 11px 0 2px;
+  touch-action: none;
+  user-select: none;
+}
+
+.steering-controls > span {
+  color: #91a2c6;
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+}
+
+.steer-button {
+  display: grid;
+  width: 43px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid rgba(126, 201, 245, 0.3);
+  border-radius: 8px;
+  background: rgba(22, 42, 75, 0.84);
+  color: #a4e8ff;
+  cursor: pointer;
+  font-size: 1.15rem;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.steer-button:hover:not(:disabled) {
+  border-color: rgba(126, 219, 255, 0.76);
+  background: rgba(41, 79, 120, 0.95);
+}
+
+.steer-button:focus-visible {
+  outline: 2px solid #8ce2ff;
+  outline-offset: 3px;
+}
+
+.steer-button:active:not(:disabled) {
+  background: rgba(74, 129, 175, 0.9);
 }
 
 .retry-button {

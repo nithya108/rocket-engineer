@@ -17,15 +17,22 @@ const STABILITY_BONUS_SECONDS = 3;
 const STABILITY_SCORE_PER_SECOND = 12;
 const STABILITY_BONUS_POINTS = 100;
 const DESTINATION_BONUS_POINTS = 250;
+const LANDING_BONUS_POINTS = 350;
 const FUEL_BURN_RATE = 28;
 const FUEL_THRUST_EXPONENT = 1.3;
 const AIR_DRAG = 0.16;
+const STEERING_FORCE = 300;
+const MAX_HORIZONTAL_SPEED = 170;
 const MAX_ASCENT_SPEED = 420;
 const MAX_DESCENT_SPEED = 280;
+const SAFE_CORRIDOR_MARGIN = 0.08;
+const MAX_LANDING_VERTICAL_SPEED = 110;
+const MAX_LANDING_HORIZONTAL_SPEED = 85;
 
 const game = {
   width: 0,
   height: 0,
+  launchX: 0,
   pixelRatio: 1,
   lastFrameTime: 0,
   elapsedTime: 0,
@@ -34,6 +41,7 @@ const game = {
   stars: [],
   planets: [],
   galaxies: [],
+  obstacles: [],
   parallaxOffset: 0,
   rocket: {
     x: 0,
@@ -43,6 +51,7 @@ const game = {
     angle: 0,
     thrust: 0,
     throttle: 0,
+    steering: 0,
     engineActive: false,
     fuel: MAX_FUEL,
     mass: ROCKET_MASS,
@@ -55,7 +64,8 @@ const game = {
     stableFlightTime: 0,
     flightScore: 0,
     stabilityBonusAwarded: false,
-    failureReason: ""
+    failureReason: "",
+    destinationReached: false
   }
 };
 
@@ -70,6 +80,8 @@ const throttleLevel = document.querySelector("#throttle-level");
 const engineButton = document.querySelector("#engine-button");
 const decreaseThrustButton = document.querySelector("#decrease-thrust");
 const increaseThrustButton = document.querySelector("#increase-thrust");
+const steerLeftButton = document.querySelector("#steer-left");
+const steerRightButton = document.querySelector("#steer-right");
 const balanceStatus = document.querySelector("#balance-status");
 const balanceDetail = document.querySelector("#balance-detail");
 const flightScore = document.querySelector("#flight-score");
@@ -81,6 +93,7 @@ const flightMessage = document.querySelector("#flight-message");
 
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
+  const previousWidth = game.width;
   game.width = bounds.width;
   game.height = bounds.height;
   game.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
@@ -89,8 +102,11 @@ function resizeCanvas() {
   canvas.height = Math.round(game.height * game.pixelRatio);
   context.setTransform(game.pixelRatio, 0, 0, game.pixelRatio, 0, 0);
 
-  game.rocket.x = game.width * 0.74;
-  if (game.rocket.state === "idle" || game.rocket.state === "failure") {
+  game.launchX = game.width * 0.74;
+  game.rocket.x = game.rocket.state === "idle" || game.rocket.state === "failure"
+    ? game.launchX
+    : game.rocket.x * game.width / (previousWidth || game.width);
+  if (game.rocket.state === "idle" || game.rocket.state === "failure" || game.rocket.state === "landed") {
     game.rocket.y = game.height * 0.84 - game.rocket.height / 2;
   }
   createStars();
@@ -122,6 +138,10 @@ function createSpaceObjects() {
     { x: game.width * 0.25, y: game.height * 0.66, radius: size * 0.12, tilt: -0.3, phase: 0.2 },
     { x: game.width * 0.51, y: game.height * 0.58, radius: size * 0.075, tilt: 0.55, phase: 1.6 }
   ];
+  game.obstacles = [
+    { baseX: game.width * 0.88, baseY: game.height * 0.61, x: game.width * 0.88, y: game.height * 0.61, radius: size * 0.028, drift: size * 0.012, phase: 0.7 },
+    { baseX: game.width * 0.5, baseY: game.height * 0.39, x: game.width * 0.5, y: game.height * 0.39, radius: size * 0.024, drift: size * 0.009, phase: 2.2 }
+  ];
 }
 
 function drawBackground(time) {
@@ -146,6 +166,7 @@ function drawBackground(time) {
   }
 
   context.globalAlpha = 1;
+  drawObstacles(time);
   drawDestinationZone(time);
   drawHorizon();
   drawRocket();
@@ -283,7 +304,7 @@ function drawPlanet(planet, time) {
 }
 
 function drawDestinationZone(time) {
-  const x = game.rocket.x;
+  const x = game.launchX;
   const y = game.height * 0.18 - game.parallaxOffset * 0.12;
   const pulse = (Math.sin(time * 1.5) + 1) * 0.5;
   const radius = Math.max(25, Math.min(game.width, game.height) * 0.047);
@@ -330,6 +351,57 @@ function drawDestinationZone(time) {
   context.restore();
 }
 
+function drawObstacles(time) {
+  for (const obstacle of game.obstacles) {
+    const pulse = (Math.sin(time * 1.4 + obstacle.phase) + 1) * 0.5;
+    context.save();
+    context.translate(obstacle.x, obstacle.y);
+    context.rotate(time * 0.12 + obstacle.phase);
+
+    const glow = context.createRadialGradient(0, 0, obstacle.radius * 0.2, 0, 0, obstacle.radius * 1.8);
+    glow.addColorStop(0, "rgba(255, 142, 106, 0.1)");
+    glow.addColorStop(1, "rgba(255, 100, 91, 0)");
+    context.fillStyle = glow;
+    context.beginPath();
+    context.arc(0, 0, obstacle.radius * 1.8, 0, Math.PI * 2);
+    context.fill();
+
+    const rock = context.createLinearGradient(-obstacle.radius, -obstacle.radius, obstacle.radius, obstacle.radius);
+    rock.addColorStop(0, "#79809f");
+    rock.addColorStop(0.52, "#3e4969");
+    rock.addColorStop(1, "#222c49");
+    context.fillStyle = rock;
+    context.strokeStyle = `rgba(255, 169, 132, ${0.42 + pulse * 0.24})`;
+    context.lineWidth = 1.2;
+    context.beginPath();
+    for (let point = 0; point < 9; point += 1) {
+      const angle = point / 9 * Math.PI * 2;
+      const roughness = 0.82 + (Math.sin(point * 8.31 + obstacle.phase) + 1) * 0.09;
+      const x = Math.cos(angle) * obstacle.radius * roughness;
+      const y = Math.sin(angle) * obstacle.radius * roughness;
+      if (point === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    }
+    context.closePath();
+    context.fill();
+    context.stroke();
+
+    context.fillStyle = "rgba(19, 27, 47, 0.58)";
+    for (let crater = 0; crater < 3; crater += 1) {
+      const angle = crater * Math.PI * 0.8 + obstacle.phase;
+      context.beginPath();
+      context.arc(Math.cos(angle) * obstacle.radius * 0.42, Math.sin(angle) * obstacle.radius * 0.38, obstacle.radius * (0.12 + crater * 0.025), 0, Math.PI * 2);
+      context.fill();
+    }
+    context.globalAlpha = 0.82;
+    context.fillStyle = "#ffb18e";
+    context.font = "600 7px ui-sans-serif, system-ui, sans-serif";
+    context.textAlign = "center";
+    context.fillText("DEBRIS", 0, obstacle.radius + 11);
+    context.restore();
+  }
+}
+
 function drawHorizon() {
   const horizonY = game.height * 0.84;
   const glow = context.createLinearGradient(0, horizonY - 48, 0, horizonY + 36);
@@ -352,7 +424,7 @@ function drawHorizon() {
   context.fillStyle = "rgba(91, 128, 203, 0.09)";
   context.fillRect(0, horizonY + 14, game.width, 1);
 
-  const vanishingX = game.rocket.x;
+  const vanishingX = game.launchX;
   context.strokeStyle = "rgba(116, 151, 218, 0.12)";
   context.lineWidth = 1;
   for (let lane = -5; lane <= 5; lane += 1) {
@@ -372,8 +444,71 @@ function drawHorizon() {
   }
   context.globalAlpha = 1;
 
+  drawSafeCorridor(horizonY);
+  drawLandingZone(horizonY);
   drawBoundaryMarker(game.width * 0.06, horizonY);
   drawBoundaryMarker(game.width * 0.94, horizonY);
+}
+
+function drawSafeCorridor(horizonY) {
+  const topY = game.height * 0.14;
+  const leftX = game.width * SAFE_CORRIDOR_MARGIN;
+  const rightX = game.width * (1 - SAFE_CORRIDOR_MARGIN);
+  context.save();
+  context.globalAlpha = 0.24;
+  context.strokeStyle = "#71d9ff";
+  context.lineWidth = 1;
+  context.setLineDash([6, 9]);
+  for (const x of [leftX, rightX]) {
+    context.beginPath();
+    context.moveTo(x, topY);
+    context.lineTo(x, horizonY + 9);
+    context.stroke();
+  }
+  context.setLineDash([]);
+  context.globalAlpha = 0.6;
+  context.fillStyle = "#a9eaff";
+  context.font = "600 8px ui-sans-serif, system-ui, sans-serif";
+  context.textAlign = "center";
+  context.fillText("SAFE FLIGHT CORRIDOR", game.width / 2, topY - 7);
+  context.restore();
+}
+
+function getLandingZone() {
+  const width = Math.max(100, game.width * 0.34);
+  return {
+    centerX: game.width * 0.28,
+    width,
+    left: game.width * 0.28 - width / 2,
+    right: game.width * 0.28 + width / 2
+  };
+}
+
+function drawLandingZone(horizonY) {
+  const zone = getLandingZone();
+  const padY = horizonY + 10;
+
+  context.save();
+  context.fillStyle = "rgba(49, 194, 151, 0.12)";
+  context.fillRect(zone.left, padY - 12, zone.width, 28);
+  context.strokeStyle = "rgba(107, 241, 190, 0.72)";
+  context.lineWidth = 1.5;
+  context.strokeRect(zone.left, padY - 12, zone.width, 28);
+  context.fillStyle = "#54dbb0";
+  context.fillRect(zone.left + 7, padY - 4, zone.width - 14, 3);
+
+  for (const lightX of [zone.left + 4, zone.right - 8]) {
+    context.fillStyle = "#73f2c0";
+    context.fillRect(lightX, padY - 9, 4, 4);
+    context.fillStyle = "rgba(115, 242, 192, 0.28)";
+    context.fillRect(lightX - 2, padY - 11, 8, 8);
+  }
+
+  context.fillStyle = "rgba(174, 255, 218, 0.78)";
+  context.font = "600 8px ui-sans-serif, system-ui, sans-serif";
+  context.textAlign = "center";
+  context.fillText("LANDING ZONE · LOW SPEED", zone.centerX, padY - 18);
+  context.restore();
 }
 
 function drawBoundaryMarker(x, horizonY) {
@@ -385,13 +520,13 @@ function drawBoundaryMarker(x, horizonY) {
 }
 
 function drawLaunchPlatform(baseY) {
-  const rocket = game.rocket;
+  const launchX = game.launchX;
   const towerTop = Math.max(38, baseY - 112);
 
   context.strokeStyle = "rgba(110, 139, 192, 0.52)";
   context.lineWidth = 2;
   for (const side of [-1, 1]) {
-    const towerX = rocket.x + side * 30;
+    const towerX = launchX + side * 30;
     context.beginPath();
     context.moveTo(towerX, towerTop);
     context.lineTo(towerX, baseY + 3);
@@ -413,17 +548,17 @@ function drawLaunchPlatform(baseY) {
   }
 
   context.fillStyle = "#273453";
-  context.fillRect(rocket.x - 49, baseY + 2, 98, 11);
+  context.fillRect(launchX - 49, baseY + 2, 98, 11);
   context.fillStyle = "#61769f";
-  context.fillRect(rocket.x - 41, baseY + 2, 82, 2);
+  context.fillRect(launchX - 41, baseY + 2, 82, 2);
   context.fillStyle = "#364264";
-  context.fillRect(rocket.x - 34, baseY + 13, 68, 7);
+  context.fillRect(launchX - 34, baseY + 13, 68, 7);
   context.fillStyle = "#687ba8";
-  context.fillRect(rocket.x - 27, baseY + 20, 54, 3);
+  context.fillRect(launchX - 27, baseY + 20, 54, 3);
 
   for (const supportX of [-27, 27]) {
     context.fillStyle = "#435478";
-    context.fillRect(rocket.x + supportX - 2, baseY + 6, 4, 8);
+    context.fillRect(launchX + supportX - 2, baseY + 6, 4, 8);
   }
 }
 
@@ -461,7 +596,9 @@ function drawRocket() {
     shakeX = Math.sin(rocket.stateTime * 52) * 1.1;
     angle = Math.sin(rocket.stateTime * 42) * 0.018;
   } else if (rocket.state === "flying") {
-    angle = Math.sin(animationTime * 2.2) * 0.025;
+    angle = Math.max(-0.3, Math.min(0.3, rocket.velocityX * 0.0014)) + Math.sin(animationTime * 2.2) * 0.012;
+  } else if (rocket.state === "returning") {
+    angle = Math.max(-0.3, Math.min(0.3, rocket.velocityX * 0.0014));
   } else if (rocket.state === "failure") {
     angle = 0.2 + Math.sin(rocket.stateTime * 4.5) * 0.075;
   }
@@ -598,17 +735,61 @@ function drawRocket() {
   context.restore();
 }
 
+function updateObstaclePositions() {
+  for (const obstacle of game.obstacles) {
+    const time = game.elapsedTime * 0.3 + obstacle.phase;
+    obstacle.x = obstacle.baseX + Math.sin(time) * obstacle.drift;
+    obstacle.y = obstacle.baseY + Math.cos(time * 0.8) * obstacle.drift * 0.35;
+  }
+}
+
+function isWithinSafeCorridor() {
+  const halfWidth = game.rocket.width * 0.8;
+  const leftBoundary = game.width * SAFE_CORRIDOR_MARGIN;
+  const rightBoundary = game.width * (1 - SAFE_CORRIDOR_MARGIN);
+  return game.rocket.x - halfWidth >= leftBoundary
+    && game.rocket.x + halfWidth <= rightBoundary;
+}
+
+function collidingObstacle() {
+  const rocket = game.rocket;
+  const halfWidth = rocket.width * 0.8;
+  const halfHeight = rocket.height * 0.43;
+
+  return game.obstacles.find((obstacle) => {
+    const nearestX = Math.max(rocket.x - halfWidth, Math.min(obstacle.x, rocket.x + halfWidth));
+    const nearestY = Math.max(rocket.y - halfHeight, Math.min(obstacle.y, rocket.y + halfHeight));
+    const distanceX = obstacle.x - nearestX;
+    const distanceY = obstacle.y - nearestY;
+    return distanceX * distanceX + distanceY * distanceY <= obstacle.radius * obstacle.radius;
+  });
+}
+
+function crashRocket(reason) {
+  const rocket = game.rocket;
+  rocket.failureReason = reason;
+  rocket.engineActive = false;
+  rocket.thrust = 0;
+  rocket.steering = 0;
+  rocket.velocityX = 0;
+  rocket.velocityY = 0;
+  rocket.accelerationX = 0;
+  rocket.accelerationY = 0;
+  setRocketState("failure");
+}
+
 function update(deltaTime) {
   game.elapsedTime += deltaTime;
   const rocket = game.rocket;
 
-  const scrollSpeed = rocket.state === "launching" || rocket.state === "flying"
+  const scrollSpeed = rocket.state === "launching" || rocket.state === "flying" || rocket.state === "returning"
     ? Math.min(16, Math.max(0, -rocket.velocityY * 0.03))
     : 0;
-  const targetParallax = rocket.state === "flying"
+  const targetParallax = rocket.state === "flying" || rocket.state === "returning"
     ? Math.min(35, Math.max(0, (game.height * 0.84 - rocket.y) * 0.04))
     : 0;
   game.parallaxOffset += (targetParallax - game.parallaxOffset) * Math.min(1, deltaTime * 0.65);
+  updateObstaclePositions();
 
   for (const star of game.stars) {
     star.x += star.driftX * deltaTime;
@@ -628,7 +809,7 @@ function update(deltaTime) {
     setRocketState("launching");
   }
 
-  if (rocket.state !== "launching" && rocket.state !== "flying") {
+  if (rocket.state !== "launching" && rocket.state !== "flying" && rocket.state !== "returning") {
     rocket.accelerationX = 0;
     rocket.accelerationY = 0;
     updateBalanceFeedback();
@@ -645,12 +826,13 @@ function update(deltaTime) {
   }
 
   const thrustForce = MAX_ENGINE_FORCE * rocket.thrust;
-  rocket.accelerationX = -rocket.velocityX * AIR_DRAG / rocket.mass;
+  rocket.accelerationX = (rocket.steering * STEERING_FORCE - rocket.velocityX * AIR_DRAG) / rocket.mass;
   rocket.accelerationY = GRAVITY_ACCELERATION
     - thrustForce / rocket.mass
     - rocket.velocityY * AIR_DRAG / rocket.mass;
 
   rocket.velocityX += rocket.accelerationX * deltaTime;
+  rocket.velocityX = Math.max(-MAX_HORIZONTAL_SPEED, Math.min(MAX_HORIZONTAL_SPEED, rocket.velocityX));
   rocket.velocityY += rocket.accelerationY * deltaTime;
   rocket.velocityY = Math.max(-MAX_ASCENT_SPEED, Math.min(MAX_DESCENT_SPEED, rocket.velocityY));
   rocket.x += rocket.velocityX * deltaTime;
@@ -660,19 +842,57 @@ function update(deltaTime) {
     setRocketState("flying");
   }
 
+  if (!isWithinSafeCorridor()) {
+    crashRocket("Rocket crossed the safe flight corridor boundary.");
+  }
+  const obstacle = rocket.state === "failure" ? null : collidingObstacle();
+  if (obstacle) {
+    crashRocket("Collision with orbital debris. Steer around the marked hazards.");
+  }
+  if (rocket.state === "failure") {
+    updateFlightRewards(deltaTime);
+    updateFuelReadout();
+    return;
+  }
+
   const platformY = game.height * 0.84;
   if (rocket.y + rocket.height / 2 >= platformY && rocket.velocityY > 0) {
+    const landingZone = getLandingZone();
+    const collisionHalfWidth = rocket.width * 0.8;
+    const insideLandingZone = rocket.x - collisionHalfWidth >= landingZone.left
+      && rocket.x + collisionHalfWidth <= landingZone.right;
+    const gentleTouchdown = rocket.velocityY <= MAX_LANDING_VERTICAL_SPEED
+      && Math.abs(rocket.velocityX) <= MAX_LANDING_HORIZONTAL_SPEED;
+
     rocket.y = platformY - rocket.height / 2;
-    rocket.velocityY = 0;
-    rocket.accelerationY = 0;
-    rocket.engineActive = false;
-    rocket.thrust = 0;
-    rocket.failureReason = rocket.fuel <= 0
-      ? "Fuel depleted before reaching the destination. Try a more efficient thrust setting."
-      : rocket.throttle < MIN_ASCENT_THRUST
-        ? `Thrust stayed below the ${MIN_ASCENT_THRUST}% lift threshold.`
-        : "The rocket fell back before reaching a stable ascent.";
-    setRocketState("failure");
+    if (rocket.destinationReached && insideLandingZone && gentleTouchdown) {
+      rocket.velocityX = 0;
+      rocket.velocityY = 0;
+      rocket.accelerationX = 0;
+      rocket.accelerationY = 0;
+      rocket.engineActive = false;
+      rocket.thrust = 0;
+      rocket.steering = 0;
+      rocket.flightScore += LANDING_BONUS_POINTS;
+      setRocketState("landed");
+    } else {
+      const failureReason = !rocket.destinationReached
+        ? rocket.fuel <= 0
+          ? "Fuel depleted before reaching the destination."
+          : rocket.throttle < MIN_ASCENT_THRUST
+            ? `Thrust stayed below the ${MIN_ASCENT_THRUST}% lift threshold.`
+            : "Rocket returned to the ground before reaching its destination."
+        : !insideLandingZone
+          ? "Missed the green landing zone. Steer over the pad before touchdown."
+          : rocket.velocityY > MAX_LANDING_VERTICAL_SPEED
+            ? "Landing impact was too fast. Reduce your descent speed."
+            : "Horizontal drift was too high for a safe landing.";
+      crashRocket(failureReason);
+    }
+
+    updateFlightRewards(deltaTime);
+    updateFuelReadout();
+    return;
   }
 
   if (rocket.y < rocket.height / 2 + 12) {
@@ -681,12 +901,13 @@ function update(deltaTime) {
   }
 
   const destinationY = game.height * 0.18 - game.parallaxOffset * 0.12;
-  if (rocket.state === "flying" && rocket.y - rocket.height / 2 <= destinationY) {
-    rocket.y = destinationY + rocket.height / 2;
-    rocket.engineActive = false;
-    rocket.thrust = 0;
+  const destinationRadius = Math.max(25, Math.min(game.width, game.height) * 0.047);
+  if (rocket.state === "flying"
+    && rocket.y - rocket.height / 2 <= destinationY + destinationRadius * 0.45
+    && Math.abs(rocket.x - game.launchX) <= destinationRadius) {
+    rocket.destinationReached = true;
     rocket.flightScore += DESTINATION_BONUS_POINTS;
-    setRocketState("success");
+    setRocketState("returning");
   }
 
   updateFlightRewards(deltaTime);
@@ -731,14 +952,18 @@ function updateBalanceFeedback() {
   let detail;
   let level;
 
-  if (rocket.state === "success") {
-    status = "DESTINATION REACHED";
-    detail = `Efficient flight score: ${Math.floor(rocket.flightScore)} points.`;
+  if (rocket.state === "landed") {
+    status = "SAFE LANDING";
+    detail = `Mission complete. Final score: ${Math.floor(rocket.flightScore)} points.`;
     level = "good";
   } else if (rocket.state === "failure") {
-    status = "ASCENT FAILED";
+    status = "MISSION FAILED";
     detail = rocket.failureReason;
     level = "danger";
+  } else if (rocket.state === "returning") {
+    status = "RETURN TO LANDING ZONE";
+    detail = `Green pad target: <${MAX_LANDING_VERTICAL_SPEED} px/s down, <${MAX_LANDING_HORIZONTAL_SPEED} px/s sideways.`;
+    level = "warning";
   } else if (!rocket.engineActive) {
     if (rocket.state !== "idle") {
       status = "ENGINE OFF — COASTING";
@@ -803,7 +1028,7 @@ function updateFlightRewards(deltaTime) {
       rocket.stabilityBonusAwarded = true;
       flightMessage.textContent = `Stable flight bonus: +${STABILITY_BONUS_POINTS} points!`;
     }
-  } else if (rocket.state !== "success" && rocket.state !== "failure") {
+  } else if (rocket.state !== "landed" && rocket.state !== "failure") {
     rocket.stableFlightTime = Math.max(0, rocket.stableFlightTime - deltaTime * 1.5);
   }
 
@@ -817,10 +1042,13 @@ function updateFlightRewards(deltaTime) {
 
 function syncThrottleControls() {
   const rocket = game.rocket;
-  const controlsUnavailable = rocket.state === "failure" || rocket.state === "success" || rocket.fuel <= 0;
-  engineButton.disabled = controlsUnavailable;
-  decreaseThrustButton.disabled = controlsUnavailable || rocket.throttle <= 0;
-  increaseThrustButton.disabled = controlsUnavailable || rocket.throttle >= MAX_THRUST;
+  const flightEnded = rocket.state === "failure" || rocket.state === "landed";
+  const engineUnavailable = flightEnded || rocket.fuel <= 0;
+  engineButton.disabled = engineUnavailable;
+  decreaseThrustButton.disabled = engineUnavailable || rocket.throttle <= 0;
+  increaseThrustButton.disabled = engineUnavailable || rocket.throttle >= MAX_THRUST;
+  steerLeftButton.disabled = flightEnded;
+  steerRightButton.disabled = flightEnded;
   engineButton.setAttribute("aria-pressed", String(rocket.engineActive));
   engineButton.textContent = rocket.fuel <= 0
     ? "Fuel empty"
@@ -835,15 +1063,16 @@ function setRocketState(state) {
   rocket.stateTime = 0;
   flightStateLabel.textContent = state.toUpperCase();
   flightStateLabel.dataset.state = state;
-  retryButton.hidden = state !== "failure" && state !== "success";
-  retryButton.textContent = state === "success" ? "Fly again" : "Reset rocket";
+  retryButton.hidden = state !== "failure" && state !== "landed";
+  retryButton.textContent = state === "landed" ? "Fly again" : "Reset rocket";
 
   const messages = {
     idle: "Ready on the launch platform.",
     launching: "Engines firing—lift off!",
     flying: "In flight. Manage your remaining fuel.",
+    returning: "Destination reached. Steer into the green landing zone and descend gently.",
     failure: rocket.failureReason || "Launch failed: the rocket returned to the platform.",
-    success: `Destination reached! +${DESTINATION_BONUS_POINTS} arrival points.`
+    landed: `Safe landing! +${LANDING_BONUS_POINTS} landing points.`
   };
   flightMessage.textContent = messages[state];
   syncThrottleControls();
@@ -853,11 +1082,12 @@ function setRocketState(state) {
 function resetRocket() {
   const rocket = game.rocket;
   game.parallaxOffset = 0;
-  rocket.x = game.width * 0.74;
+  rocket.x = game.launchX;
   rocket.y = game.height * 0.84 - rocket.height / 2;
   rocket.angle = 0;
   rocket.thrust = 0;
   rocket.throttle = 0;
+  rocket.steering = 0;
   rocket.engineActive = false;
   rocket.fuel = MAX_FUEL;
   rocket.accelerationX = 0;
@@ -868,6 +1098,7 @@ function resetRocket() {
   rocket.flightScore = 0;
   rocket.stabilityBonusAwarded = false;
   rocket.failureReason = "";
+  rocket.destinationReached = false;
   setRocketState("idle");
   updateThrottleReadout();
   updateFlightRewards(0);
@@ -876,7 +1107,7 @@ function resetRocket() {
 
 function adjustThrottle(amount) {
   const rocket = game.rocket;
-  if (game.mode !== "playing" || rocket.state === "failure" || rocket.fuel <= 0) return;
+  if (game.mode !== "playing" || rocket.state === "failure" || rocket.state === "landed" || rocket.fuel <= 0) return;
 
   const nextThrottle = Math.max(0, Math.min(MAX_THRUST, rocket.throttle + amount));
   if (nextThrottle === rocket.throttle) return;
@@ -891,7 +1122,7 @@ function adjustThrottle(amount) {
 
 function toggleEngine() {
   const rocket = game.rocket;
-  if (game.mode !== "playing" || rocket.state === "failure" || rocket.fuel <= 0) return;
+  if (game.mode !== "playing" || rocket.state === "failure" || rocket.state === "landed" || rocket.fuel <= 0) return;
 
   if (!rocket.engineActive && rocket.throttle === 0) {
     flightMessage.textContent = "Increase thrust above 0% before starting the engine.";
@@ -910,6 +1141,18 @@ function stopEngine() {
   game.rocket.engineActive = false;
   syncThrottleControls();
   flightMessage.textContent = "Engine stopped after focus changed.";
+}
+
+function setSteering(direction) {
+  const rocket = game.rocket;
+  if (game.mode !== "playing" || rocket.state === "failure" || rocket.state === "landed") return;
+  rocket.steering = direction;
+}
+
+function releaseSteering(direction) {
+  if (direction === undefined || game.rocket.steering === direction) {
+    game.rocket.steering = 0;
+  }
 }
 
 function gameLoop(timestamp) {
@@ -950,12 +1193,28 @@ decreaseThrustButton.addEventListener("click", () => adjustThrottle(-THROTTLE_ST
 increaseThrustButton.addEventListener("click", () => adjustThrottle(THROTTLE_STEP));
 engineButton.addEventListener("click", toggleEngine);
 retryButton.addEventListener("click", resetRocket);
+steerLeftButton.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  setSteering(-1);
+});
+steerRightButton.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  setSteering(1);
+});
+window.addEventListener("pointerup", () => releaseSteering());
+window.addEventListener("pointercancel", () => releaseSteering());
 
 window.addEventListener("keydown", (event) => {
   if (game.mode !== "playing") return;
   if (event.code === "Space") {
     event.preventDefault();
     if (!event.repeat) toggleEngine();
+  } else if (event.code === "ArrowLeft" || event.code === "KeyA") {
+    event.preventDefault();
+    setSteering(-1);
+  } else if (event.code === "ArrowRight" || event.code === "KeyD") {
+    event.preventDefault();
+    setSteering(1);
   } else if (event.code === "ArrowUp" || event.code === "KeyW" || event.code === "Equal" || event.code === "NumpadAdd") {
     event.preventDefault();
     adjustThrottle(THROTTLE_STEP);
@@ -966,7 +1225,14 @@ window.addEventListener("keydown", (event) => {
     resetRocket();
   }
 });
-window.addEventListener("blur", stopEngine);
+window.addEventListener("keyup", (event) => {
+  if (event.code === "ArrowLeft" || event.code === "KeyA") releaseSteering(-1);
+  if (event.code === "ArrowRight" || event.code === "KeyD") releaseSteering(1);
+});
+window.addEventListener("blur", () => {
+  stopEngine();
+  releaseSteering();
+});
 
 document.querySelector("#instructions-button").addEventListener("click", () => {
   instructionsDialog.showModal();

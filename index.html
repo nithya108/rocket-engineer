@@ -67,7 +67,7 @@
         <div class="flight-status">
           <p class="eyebrow">MISSION CONTROL</p>
           <h2>Launch bay <span>active</span></h2>
-          <p class="flight-instruction">Use ↑ / ↓ or − / + to adjust thrust in 5% steps. Press Spacebar or the engine button to toggle thrust; press R to reset.</p>
+          <p class="flight-instruction">Set thrust with ↑ / ↓ or − / +. Space toggles the engine; ← / → or A / D steers. Reach the destination, then land gently in the green zone. R resets.</p>
           <div class="flight-readout">
             <div class="state-readout">
               <span>FLIGHT STATE</span>
@@ -115,6 +115,11 @@
             <button class="button button-primary engine-button" id="engine-button" type="button" aria-pressed="false">Start engine</button>
             <button class="throttle-adjust" id="increase-thrust" type="button" aria-label="Increase thrust by 5 percent">+</button>
           </div>
+          <div class="steering-controls" aria-label="Rocket steering controls">
+            <button class="steer-button" id="steer-left" type="button" aria-label="Hold to steer left">←</button>
+            <span>STEER</span>
+            <button class="steer-button" id="steer-right" type="button" aria-label="Hold to steer right">→</button>
+          </div>
           <button class="button button-secondary retry-button" id="retry-button" type="button" hidden>Reset rocket</button>
           <p class="flight-message" id="flight-message" role="status" aria-live="polite">Ready on the launch platform.</p>
           <button class="button button-secondary" id="menu-button" type="button">Back to menu</button>
@@ -129,8 +134,8 @@
         <p class="dialog-intro">Set a throttle level, then engage the engine for a sustained burn. Adjust it at any time to balance lift and fuel use.</p>
         <ol class="instruction-list">
           <li><span>01</span><p><strong>Set the throttle.</strong> Use ↑ / ↓ or the − / + controls to change thrust in 5% steps.</p></li>
-          <li><span>02</span><p><strong>Fly efficiently.</strong> Hold a steady 50–65% thrust for three seconds to earn a stability bonus; higher thrust burns fuel faster.</p></li>
-          <li><span>03</span><p><strong>Reach the destination.</strong> A successful ascent earns an arrival bonus. Press R or Reset rocket to try again.</p></li>
+          <li><span>02</span><p><strong>Fly efficiently.</strong> Hold a steady 50–65% thrust for three seconds to earn a stability bonus. Use ← / → or A / D to steer around debris and stay inside the safe corridor.</p></li>
+          <li><span>03</span><p><strong>Land safely.</strong> Reach the destination, then steer into the green zone and touch down gently. Press R to retry.</p></li>
         </ol>
         <button class="button button-primary dialog-done" id="done-instructions" type="button">Got it <span class="button-icon" aria-hidden="true">↗</span></button>
       </dialog>
