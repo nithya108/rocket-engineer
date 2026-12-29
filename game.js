@@ -2,11 +2,11 @@
 
 const canvas = document.querySelector("#game-canvas");
 const context = canvas.getContext("2d");
-const MAX_FUEL = 100;
+const MAX_FUEL = 180;
 const LOW_FUEL_THRESHOLD = 25;
 const THROTTLE_STEP = 5;
 const MAX_THRUST = 100;
-const MISSION_TIME_LIMIT = 120;
+const MISSION_TIME_LIMIT = 180;
 const GRAVITY_ACCELERATION = 175;
 const MAX_ENGINE_FORCE = 780;
 const ROCKET_MASS = 2;
@@ -19,7 +19,7 @@ const STABILITY_SCORE_PER_SECOND = 12;
 const STABILITY_BONUS_POINTS = 100;
 const DESTINATION_BONUS_POINTS = 250;
 const LANDING_BONUS_POINTS = 350;
-const FUEL_BURN_RATE = 28;
+const FUEL_BURN_RATE = 24;
 const FUEL_THRUST_EXPONENT = 1.3;
 const AIR_DRAG = 0.16;
 const STEERING_FORCE = 300;
@@ -148,8 +148,7 @@ function createSpaceObjects() {
     { x: game.width * 0.51, y: game.height * 0.58, radius: size * 0.075, tilt: 0.55, phase: 1.6 }
   ];
   game.obstacles = [
-    { baseX: game.width * 0.88, baseY: game.height * 0.61, x: game.width * 0.88, y: game.height * 0.61, radius: size * 0.028, drift: size * 0.012, phase: 0.7 },
-    { baseX: game.width * 0.5, baseY: game.height * 0.39, x: game.width * 0.5, y: game.height * 0.39, radius: size * 0.024, drift: size * 0.009, phase: 2.2 }
+    { baseX: game.width * 0.88, baseY: game.height * 0.58, x: game.width * 0.88, y: game.height * 0.58, radius: size * 0.019, drift: size * 0.004, phase: 0.7 }
   ];
 }
 
@@ -484,7 +483,7 @@ function drawSafeCorridor(horizonY) {
 }
 
 function getLandingZone() {
-  const width = Math.max(100, game.width * 0.34);
+  const width = Math.max(120, game.width * 0.4);
   return {
     centerX: game.width * 0.28,
     width,
@@ -1003,6 +1002,7 @@ function updateFlightHUD() {
   }
 
   if (flightCondition.dataset.level !== level) flightCondition.dataset.level = level;
+  flightCondition.hidden = level === "nominal" && activeFlight;
   if (flightConditionTitle.textContent !== title) flightConditionTitle.textContent = title;
   if (flightConditionDetail.textContent !== detail) flightConditionDetail.textContent = detail;
 }
