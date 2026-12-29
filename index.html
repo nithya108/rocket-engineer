@@ -163,6 +163,41 @@
         </ol>
         <button class="button button-primary dialog-done" id="done-instructions" type="button">Got it <span class="button-icon" aria-hidden="true">↗</span></button>
       </dialog>
+
+      <dialog class="level-complete-dialog" id="level-complete-dialog" aria-labelledby="level-complete-title">
+        <p class="eyebrow"><span class="eyebrow-line"></span> LEVEL 1 COMPLETE</p>
+        <h2 id="level-complete-title">Mission <span>successful.</span></h2>
+        <p class="completion-intro">Destination reached and landing confirmed. Here is your flight report.</p>
+        <div class="completion-total">
+          <span>FINAL SCORE</span>
+          <strong id="completion-score">0 PTS</strong>
+        </div>
+        <div class="completion-breakdown" role="group" aria-label="Score breakdown">
+          <div class="completion-score-row">
+            <span>Stable flight reward</span>
+            <strong id="completion-stability-score">+0 PTS</strong>
+          </div>
+          <div class="completion-score-row">
+            <span>Fuel efficiency</span>
+            <strong id="completion-fuel-score">+0 PTS</strong>
+          </div>
+          <div class="completion-score-row">
+            <span>Landing accuracy</span>
+            <strong id="completion-landing-score">0% · +0 PTS</strong>
+          </div>
+          <div class="completion-score-row">
+            <span>Destination + safe landing</span>
+            <strong id="completion-mission-score">+0 PTS</strong>
+          </div>
+        </div>
+        <p class="completion-fuel-summary" id="completion-fuel-summary"></p>
+        <div class="completion-actions">
+          <button class="button button-primary" id="next-level-button" type="button">Next level</button>
+          <button class="button button-secondary" id="completion-retry-button" type="button">Replay Level 1</button>
+          <button class="button button-secondary" id="completion-menu-button" type="button">Main menu</button>
+        </div>
+        <p class="next-level-message" id="next-level-message" role="status" aria-live="polite" hidden>Level 2 is coming soon.</p>
+      </dialog>
     </main>
     <script src="game.js"></script>
   </body>

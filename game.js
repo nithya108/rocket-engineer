@@ -19,6 +19,8 @@ const STABILITY_SCORE_PER_SECOND = 12;
 const STABILITY_BONUS_POINTS = 100;
 const DESTINATION_BONUS_POINTS = 250;
 const LANDING_BONUS_POINTS = 350;
+const MAX_FUEL_EFFICIENCY_BONUS = 300;
+const MAX_LANDING_ACCURACY_BONUS = 200;
 const FUEL_BURN_RATE = 24;
 const FUEL_THRUST_EXPONENT = 1.3;
 const AIR_DRAG = 0.16;
@@ -65,7 +67,9 @@ const game = {
     state: "idle",
     stateTime: 0,
     stableFlightTime: 0,
+    stabilityScore: 0,
     flightScore: 0,
+    completion: null,
     stabilityBonusAwarded: false,
     failureReason: "",
     destinationReached: false
@@ -99,6 +103,14 @@ const stabilityLevel = document.querySelector("#stability-level");
 const stabilityValue = document.querySelector("#stability-value");
 const retryButton = document.querySelector("#retry-button");
 const flightMessage = document.querySelector("#flight-message");
+const levelCompleteDialog = document.querySelector("#level-complete-dialog");
+const completionScore = document.querySelector("#completion-score");
+const completionStabilityScore = document.querySelector("#completion-stability-score");
+const completionFuelScore = document.querySelector("#completion-fuel-score");
+const completionLandingScore = document.querySelector("#completion-landing-score");
+const completionMissionScore = document.querySelector("#completion-mission-score");
+const completionFuelSummary = document.querySelector("#completion-fuel-summary");
+const nextLevelMessage = document.querySelector("#next-level-message");
 
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
@@ -492,6 +504,15 @@ function getLandingZone() {
   };
 }
 
+function getLandingAccuracy(rocket, landingZone) {
+  const collisionHalfWidth = rocket.width * 0.8;
+  const maxCenterOffset = Math.max(1, landingZone.width / 2 - collisionHalfWidth);
+  return Math.max(0, Math.min(
+    1,
+    1 - Math.abs(rocket.x - landingZone.centerX) / maxCenterOffset
+  ));
+}
+
 function drawLandingZone(horizonY) {
   const zone = getLandingZone();
   const padY = horizonY + 10;
@@ -880,6 +901,7 @@ function update(deltaTime) {
   if (rocket.y + rocket.height / 2 >= platformY && rocket.velocityY > 0) {
     const landingZone = getLandingZone();
     const collisionHalfWidth = rocket.width * 0.8;
+    const landingAccuracy = getLandingAccuracy(rocket, landingZone);
     const insideLandingZone = rocket.x - collisionHalfWidth >= landingZone.left
       && rocket.x + collisionHalfWidth <= landingZone.right;
     const gentleTouchdown = rocket.velocityY <= MAX_LANDING_VERTICAL_SPEED
@@ -887,6 +909,9 @@ function update(deltaTime) {
 
     rocket.y = platformY - rocket.height / 2;
     if (rocket.destinationReached && insideLandingZone && gentleTouchdown) {
+      const fuelRemainingPercent = Math.round(rocket.fuel / MAX_FUEL * 100);
+      const fuelEfficiencyBonus = Math.round(rocket.fuel / MAX_FUEL * MAX_FUEL_EFFICIENCY_BONUS);
+      const landingAccuracyBonus = Math.round(landingAccuracy * MAX_LANDING_ACCURACY_BONUS);
       rocket.velocityX = 0;
       rocket.velocityY = 0;
       rocket.accelerationX = 0;
@@ -894,7 +919,16 @@ function update(deltaTime) {
       rocket.engineActive = false;
       rocket.thrust = 0;
       rocket.steering = 0;
-      rocket.flightScore += LANDING_BONUS_POINTS;
+      rocket.completion = {
+        fuelUsedPercent: 100 - fuelRemainingPercent,
+        fuelRemainingPercent,
+        fuelEfficiencyBonus,
+        stabilityPoints: Math.floor(rocket.stabilityScore),
+        landingAccuracyPercent: Math.round(landingAccuracy * 100),
+        landingAccuracyBonus,
+        missionBonus: DESTINATION_BONUS_POINTS + LANDING_BONUS_POINTS
+      };
+      rocket.flightScore += LANDING_BONUS_POINTS + fuelEfficiencyBonus + landingAccuracyBonus;
       setRocketState("landed");
     } else {
       const failureReason = !rocket.destinationReached
@@ -914,6 +948,7 @@ function update(deltaTime) {
     updateFlightRewards(deltaTime);
     updateFuelReadout();
     updateFlightHUD();
+    if (rocket.state === "landed") showLevelCompleteScreen();
     return;
   }
 
@@ -1007,6 +1042,21 @@ function updateFlightHUD() {
   if (flightConditionDetail.textContent !== detail) flightConditionDetail.textContent = detail;
 }
 
+function showLevelCompleteScreen() {
+  const rocket = game.rocket;
+  const result = rocket.completion;
+  if (!result || levelCompleteDialog.open) return;
+
+  completionScore.textContent = `${Math.floor(rocket.flightScore)} PTS`;
+  completionStabilityScore.textContent = `+${result.stabilityPoints} PTS`;
+  completionFuelScore.textContent = `+${result.fuelEfficiencyBonus} PTS`;
+  completionLandingScore.textContent = `${result.landingAccuracyPercent}% · +${result.landingAccuracyBonus} PTS`;
+  completionMissionScore.textContent = `+${result.missionBonus} PTS`;
+  completionFuelSummary.textContent = `Fuel used: ${result.fuelUsedPercent}% · reserve at landing: ${result.fuelRemainingPercent}%.`;
+  nextLevelMessage.hidden = true;
+  levelCompleteDialog.showModal();
+}
+
 function updateFuelReadout() {
   const rocket = game.rocket;
   const fuelAmount = Math.max(0, Math.min(MAX_FUEL, rocket.fuel));
@@ -1055,7 +1105,8 @@ function updateBalanceFeedback() {
     level = "danger";
   } else if (rocket.state === "returning") {
     status = "RETURN TO LANDING ZONE";
-    detail = `Green pad target: <${MAX_LANDING_VERTICAL_SPEED} px/s down, <${MAX_LANDING_HORIZONTAL_SPEED} px/s sideways.`;
+    const landingAccuracy = Math.round(getLandingAccuracy(rocket, getLandingZone()) * 100);
+    detail = `Landing alignment: ${landingAccuracy}%. Center on the green pad; touch down below ${MAX_LANDING_VERTICAL_SPEED} px/s.`;
     level = "warning";
   } else if (!rocket.engineActive) {
     if (rocket.state !== "idle") {
@@ -1114,9 +1165,11 @@ function updateFlightRewards(deltaTime) {
   const rocket = game.rocket;
   if (isStableEfficientFlight(rocket)) {
     rocket.stableFlightTime += deltaTime;
+    rocket.stabilityScore += STABILITY_SCORE_PER_SECOND * deltaTime;
     rocket.flightScore += STABILITY_SCORE_PER_SECOND * deltaTime;
 
     if (!rocket.stabilityBonusAwarded && rocket.stableFlightTime >= STABILITY_BONUS_SECONDS) {
+      rocket.stabilityScore += STABILITY_BONUS_POINTS;
       rocket.flightScore += STABILITY_BONUS_POINTS;
       rocket.stabilityBonusAwarded = true;
       flightMessage.textContent = `Stable flight bonus: +${STABILITY_BONUS_POINTS} points!`;
@@ -1189,7 +1242,9 @@ function resetRocket() {
   rocket.velocityX = 0;
   rocket.velocityY = 0;
   rocket.stableFlightTime = 0;
+  rocket.stabilityScore = 0;
   rocket.flightScore = 0;
+  rocket.completion = null;
   rocket.stabilityBonusAwarded = false;
   rocket.failureReason = "";
   rocket.destinationReached = false;
@@ -1277,6 +1332,7 @@ document.querySelector("#play-button").addEventListener("click", () => {
 });
 
 document.querySelector("#menu-button").addEventListener("click", () => {
+  if (levelCompleteDialog.open) levelCompleteDialog.close();
   resetRocket();
   game.mode = "menu";
   flightScreen.hidden = true;
@@ -1288,6 +1344,21 @@ decreaseThrustButton.addEventListener("click", () => adjustThrottle(-THROTTLE_ST
 increaseThrustButton.addEventListener("click", () => adjustThrottle(THROTTLE_STEP));
 engineButton.addEventListener("click", toggleEngine);
 retryButton.addEventListener("click", resetRocket);
+document.querySelector("#next-level-button").addEventListener("click", () => {
+  nextLevelMessage.hidden = false;
+});
+document.querySelector("#completion-retry-button").addEventListener("click", () => {
+  levelCompleteDialog.close();
+  resetRocket();
+  engineButton.focus();
+});
+document.querySelector("#completion-menu-button").addEventListener("click", () => {
+  levelCompleteDialog.close();
+  document.querySelector("#menu-button").click();
+});
+levelCompleteDialog.addEventListener("cancel", (event) => {
+  event.preventDefault();
+});
 steerLeftButton.addEventListener("pointerdown", (event) => {
   event.preventDefault();
   setSteering(-1);

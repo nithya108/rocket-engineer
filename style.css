@@ -890,6 +890,129 @@ a {
   backdrop-filter: blur(7px);
 }
 
+.level-complete-dialog {
+  position: fixed;
+  width: min(480px, calc(100% - 32px));
+  max-width: 480px;
+  max-height: min(90vh, 720px);
+  max-height: min(90dvh, 720px);
+  padding: clamp(24px, 5vw, 36px);
+  overflow: auto;
+  border: 1px solid rgba(151, 185, 242, 0.3);
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(80, 196, 177, 0.18), transparent 48%),
+    #101a35;
+  box-shadow: 0 25px 90px rgba(0, 0, 0, 0.65);
+  color: #f4f7ff;
+}
+
+.level-complete-dialog::backdrop {
+  background: rgba(2, 5, 15, 0.8);
+  backdrop-filter: blur(8px);
+}
+
+.level-complete-dialog .eyebrow {
+  margin: 0 0 15px;
+}
+
+.level-complete-dialog h2 {
+  margin: 0;
+  font-size: clamp(2rem, 7vw, 2.8rem);
+  letter-spacing: -0.065em;
+  line-height: 1.05;
+}
+
+.level-complete-dialog h2 span {
+  color: #83e9c3;
+}
+
+.completion-intro {
+  margin: 12px 0 19px;
+  color: #a8b5d3;
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.completion-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 15px 17px;
+  border: 1px solid rgba(114, 230, 187, 0.3);
+  border-radius: 10px;
+  background: rgba(49, 194, 151, 0.12);
+}
+
+.completion-total span {
+  color: #a8dcca;
+  font-size: 0.68rem;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+}
+
+.completion-total strong {
+  color: #91f0ca;
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.completion-breakdown {
+  display: grid;
+  padding: 2px 14px;
+  border: 1px solid rgba(164, 186, 233, 0.12);
+  border-radius: 9px;
+  background: rgba(5, 11, 28, 0.32);
+}
+
+.completion-score-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(164, 186, 233, 0.1);
+  color: #a8b5d3;
+  font-size: 0.78rem;
+}
+
+.completion-score-row:last-child {
+  border-bottom: 0;
+}
+
+.completion-score-row strong {
+  flex: 0 0 auto;
+  color: #eaf2ff;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.completion-fuel-summary {
+  margin: 10px 0 16px;
+  color: #8496b7;
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+.completion-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+#next-level-button {
+  grid-column: 1 / -1;
+}
+
+.next-level-message {
+  margin: 13px 0 0;
+  color: #91f0ca;
+  font-size: 0.82rem;
+  text-align: center;
+}
+
 .dialog-close {
   position: absolute;
   top: 14px;
