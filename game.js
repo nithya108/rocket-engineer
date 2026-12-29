@@ -7,6 +7,8 @@ const LOW_FUEL_THRESHOLD = 25;
 const THROTTLE_STEP = 5;
 const MAX_THRUST = 100;
 const MISSION_TIME_LIMIT = 180;
+const LOW_TIME_WARNING_SECONDS = 30;
+const CRITICAL_TIME_WARNING_SECONDS = 15;
 const GRAVITY_ACCELERATION = 175;
 const MAX_ENGINE_FORCE = 780;
 const ROCKET_MASS = 2;
@@ -60,7 +62,7 @@ const LEVEL_SETTINGS = {
     destinationScale: 0.7,
     shiftingCorridor: true,
     stageLabel: "shifting stage",
-    instruction: "Level 2: hold 55–60% thrust to conserve your 120-unit fuel reserve. Steer through the shifting corridor and debris to the moving beacon, then land gently on the narrow pad before 02:30.",
+    instruction: "Level 2 countdown starts immediately. Launch before 00:00; hold 55–60% thrust to conserve fuel, steer through the shifting corridor and debris to the moving beacon, then land gently on the narrow pad.",
     stageHint: "LEVEL 2 · SHIFTING CORRIDOR · PRECISION PAD"
   }
 };
@@ -119,6 +121,7 @@ const levelStageLabel = document.querySelector("#level-stage-label");
 const altitudeValue = document.querySelector("#altitude-value");
 const velocityValue = document.querySelector("#velocity-value");
 const missionTimeValue = document.querySelector("#mission-time-value");
+const missionTimeLabel = document.querySelector("#mission-time-label");
 const flightCondition = document.querySelector("#flight-condition");
 const flightConditionTitle = document.querySelector("#flight-condition-title");
 const flightConditionDetail = document.querySelector("#flight-condition-detail");
@@ -992,10 +995,15 @@ function update(deltaTime) {
     setRocketState("launching");
   }
 
-  if (rocket.state === "launching" || rocket.state === "flying" || rocket.state === "returning") {
+  const activeFlight = rocket.state === "launching" || rocket.state === "flying" || rocket.state === "returning";
+  const levelTwoLaunchWindow = game.currentLevel === 2 && game.mode === "playing" && rocket.state === "idle";
+  if (activeFlight || levelTwoLaunchWindow) {
     rocket.timeRemaining = Math.max(0, rocket.timeRemaining - deltaTime);
     if (rocket.timeRemaining === 0) {
-      crashRocket("Mission timer expired before the rocket landed safely.");
+      const failureReason = levelTwoLaunchWindow
+        ? "Level 2 launch window expired before liftoff."
+        : "Mission timer expired before the rocket landed safely.";
+      crashRocket(failureReason);
       updateFlightRewards(deltaTime);
       updateFuelReadout();
       updateFlightHUD();
@@ -1153,9 +1161,20 @@ function updateFlightHUD() {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = String(totalSeconds % 60).padStart(2, "0");
   const timeText = `${String(minutes).padStart(2, "0")}:${seconds}`;
-  const timeLevel = totalSeconds <= 15 ? "warning" : "normal";
+  const launchWindowActive = game.currentLevel === 2 && game.mode === "playing" && rocket.state === "idle";
+  const timeLevel = totalSeconds <= CRITICAL_TIME_WARNING_SECONDS
+    ? "critical"
+    : game.currentLevel === 2 && totalSeconds <= LOW_TIME_WARNING_SECONDS
+      ? "warning"
+      : "normal";
   if (missionTimeValue.textContent !== timeText) missionTimeValue.textContent = timeText;
   if (missionTimeValue.dataset.level !== timeLevel) missionTimeValue.dataset.level = timeLevel;
+  const timeLabel = launchWindowActive ? "LAUNCH WINDOW" : "TIME REMAINING";
+  if (missionTimeLabel.textContent !== timeLabel) missionTimeLabel.textContent = timeLabel;
+  const timeAriaLabel = launchWindowActive ? "Level 2 launch window countdown" : "Mission time remaining";
+  if (missionTimeValue.getAttribute("aria-label") !== timeAriaLabel) {
+    missionTimeValue.setAttribute("aria-label", timeAriaLabel);
+  }
 
   const activeFlight = rocket.state === "launching" || rocket.state === "flying" || rocket.state === "returning";
   const lateralDrift = Math.abs(rocket.velocityX);
@@ -1172,6 +1191,15 @@ function updateFlightHUD() {
     level = "nominal";
     title = "SAFE LANDING";
     detail = "Mission complete. Rocket is secured on the pad.";
+  } else if (game.currentLevel === 2 && totalSeconds <= LOW_TIME_WARNING_SECONDS) {
+    const critical = totalSeconds <= CRITICAL_TIME_WARNING_SECONDS;
+    level = critical ? "unstable" : "warning";
+    title = launchWindowActive
+      ? critical ? "LAUNCH WINDOW CLOSING" : "TIME TO LAUNCH"
+      : critical ? "MISSION TIME CRITICAL" : "MISSION TIME LOW";
+    detail = launchWindowActive
+      ? "Launch before the countdown reaches zero or this level will fail."
+      : "Mission deadline is approaching. Reach the destination and land before time expires.";
   } else if (activeFlight && (lateralDrift > MAX_LANDING_HORIZONTAL_SPEED || fastDescent > MAX_LANDING_VERTICAL_SPEED)) {
     level = "unstable";
     title = "UNSTABLE FLIGHT";
@@ -1186,7 +1214,10 @@ function updateFlightHUD() {
       ? "Lateral drift is building. Prepare to counter-steer."
       : "Descent speed is building. Prepare to slow down.";
   } else if (rocket.state === "idle") {
-    detail = "Systems ready. Mission clock starts at liftoff.";
+    title = game.currentLevel === 2 ? "LAUNCH WINDOW ACTIVE" : "FLIGHT NOMINAL";
+    detail = game.currentLevel === 2
+      ? "Countdown is running. Launch before it reaches 00:00."
+      : "Systems ready. Mission clock starts at liftoff.";
   }
 
   if (flightCondition.dataset.level !== level) flightCondition.dataset.level = level;

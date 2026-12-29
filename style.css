@@ -516,7 +516,12 @@ a {
 }
 
 #mission-time-value[data-level="warning"] {
-  color: #ff9a9e;
+  color: #ffd18b;
+}
+
+#mission-time-value[data-level="critical"] {
+  color: #ff858d;
+  text-shadow: 0 0 12px rgba(255, 103, 119, 0.62);
 }
 
 .flight-condition {
