@@ -19,9 +19,11 @@ const HIGH_BURN_THRUST = 75;
 const STABILITY_BONUS_SECONDS = 3;
 const STABILITY_SCORE_PER_SECOND = 12;
 const STABILITY_BONUS_POINTS = 100;
+const SUCCESSFUL_LAUNCH_BONUS = 200;
 const DESTINATION_BONUS_POINTS = 250;
 const LANDING_BONUS_POINTS = 350;
 const MAX_FUEL_EFFICIENCY_BONUS = 300;
+const FUEL_REMAINING_OBJECTIVE_BONUS = 200;
 const MAX_LANDING_ACCURACY_BONUS = 200;
 const FUEL_BURN_RATE = 24;
 const FUEL_THRUST_EXPONENT = 1.3;
@@ -85,6 +87,7 @@ const game = {
   galaxies: [],
   obstacles: [],
   parallaxOffset: 0,
+  levelBestScores: { 1: 0, 2: 0 },
   rocket: {
     x: 0,
     y: 0,
@@ -108,6 +111,7 @@ const game = {
     stableFlightTime: 0,
     stabilityScore: 0,
     flightScore: 0,
+    launchBonusAwarded: false,
     completion: null,
     stabilityBonusAwarded: false,
     failureReason: "",
@@ -142,6 +146,9 @@ const steerRightButton = document.querySelector("#steer-right");
 const balanceStatus = document.querySelector("#balance-status");
 const balanceDetail = document.querySelector("#balance-detail");
 const flightScore = document.querySelector("#flight-score");
+const scoreLevelLabel = document.querySelector("#score-level-label");
+const performanceRating = document.querySelector("#performance-rating");
+const levelBestScores = document.querySelector("#level-best-scores");
 const stabilityTrack = document.querySelector("#stability-track");
 const stabilityLevel = document.querySelector("#stability-level");
 const stabilityValue = document.querySelector("#stability-value");
@@ -153,6 +160,8 @@ const completionStabilityScore = document.querySelector("#completion-stability-s
 const completionFuelScore = document.querySelector("#completion-fuel-score");
 const completionLandingScore = document.querySelector("#completion-landing-score");
 const completionMissionScore = document.querySelector("#completion-mission-score");
+const completionLaunchScore = document.querySelector("#completion-launch-score");
+const completionFuelReserveScore = document.querySelector("#completion-fuel-reserve-score");
 const completionFuelSummary = document.querySelector("#completion-fuel-summary");
 const nextLevelMessage = document.querySelector("#next-level-message");
 const completionLevelLabel = document.querySelector("#completion-level-label");
@@ -174,6 +183,24 @@ function updateLevelUI() {
   levelStageLabel.textContent = settings.stageLabel;
   levelInstruction.textContent = settings.instruction;
   stageHint.textContent = settings.stageHint;
+}
+
+function getPerformanceRating(score) {
+  if (score >= 2200) return { label: "ACE", key: "ace" };
+  if (score >= 1500) return { label: "ELITE", key: "elite" };
+  if (score >= 850) return { label: "SKILLED", key: "skilled" };
+  if (score > 0) return { label: "ROOKIE", key: "rookie" };
+  return { label: "UNRATED", key: "unrated" };
+}
+
+function updateScoreHUD() {
+  const score = Math.floor(game.rocket.flightScore);
+  const rating = getPerformanceRating(score);
+  flightScore.textContent = `${score} PTS`;
+  scoreLevelLabel.textContent = `LEVEL ${game.currentLevel} SCORE`;
+  performanceRating.textContent = rating.label;
+  performanceRating.dataset.rating = rating.key;
+  levelBestScores.textContent = `BESTS · L1 ${game.levelBestScores[1]} · L2 ${game.levelBestScores[2]}`;
 }
 
 function resizeCanvas() {
@@ -1073,6 +1100,11 @@ function update(deltaTime) {
 
   if (rocket.state === "launching" && rocket.y < game.height * 0.84 - rocket.height / 2 - 38) {
     setRocketState("flying");
+    if (!rocket.launchBonusAwarded) {
+      rocket.launchBonusAwarded = true;
+      rocket.flightScore += SUCCESSFUL_LAUNCH_BONUS;
+      flightMessage.textContent = `Successful launch! +${SUCCESSFUL_LAUNCH_BONUS} points.`;
+    }
   }
 
   if (!isWithinSafeCorridor()) {
@@ -1104,6 +1136,7 @@ function update(deltaTime) {
     if (rocket.destinationReached && insideLandingZone && gentleTouchdown) {
       const fuelRemainingPercent = Math.round(rocket.fuel / rocket.fuelCapacity * 100);
       const fuelEfficiencyBonus = Math.round(rocket.fuel / rocket.fuelCapacity * MAX_FUEL_EFFICIENCY_BONUS);
+      const fuelRemainingBonus = rocket.fuel > 0 ? FUEL_REMAINING_OBJECTIVE_BONUS : 0;
       const landingAccuracyBonus = Math.round(landingAccuracy * MAX_LANDING_ACCURACY_BONUS);
       rocket.velocityX = 0;
       rocket.velocityY = 0;
@@ -1115,13 +1148,18 @@ function update(deltaTime) {
       rocket.completion = {
         fuelUsedPercent: 100 - fuelRemainingPercent,
         fuelRemainingPercent,
+        launchBonus: rocket.launchBonusAwarded ? SUCCESSFUL_LAUNCH_BONUS : 0,
         fuelEfficiencyBonus,
+        fuelRemainingBonus,
         stabilityPoints: Math.floor(rocket.stabilityScore),
         landingAccuracyPercent: Math.round(landingAccuracy * 100),
         landingAccuracyBonus,
         missionBonus: DESTINATION_BONUS_POINTS + LANDING_BONUS_POINTS
       };
-      rocket.flightScore += LANDING_BONUS_POINTS + fuelEfficiencyBonus + landingAccuracyBonus;
+      rocket.flightScore += LANDING_BONUS_POINTS
+        + fuelEfficiencyBonus
+        + fuelRemainingBonus
+        + landingAccuracyBonus;
       setRocketState("landed");
     } else {
       const failureReason = !rocket.destinationReached
@@ -1262,9 +1300,16 @@ function showLevelCompleteScreen() {
   const result = rocket.completion;
   if (!result || levelCompleteDialog.open) return;
 
+  game.levelBestScores[game.currentLevel] = Math.max(
+    game.levelBestScores[game.currentLevel],
+    Math.floor(rocket.flightScore)
+  );
+  updateScoreHUD();
   completionScore.textContent = `${Math.floor(rocket.flightScore)} PTS`;
+  completionLaunchScore.textContent = `+${result.launchBonus} PTS`;
   completionStabilityScore.textContent = `+${result.stabilityPoints} PTS`;
   completionFuelScore.textContent = `+${result.fuelEfficiencyBonus} PTS`;
+  completionFuelReserveScore.textContent = `+${result.fuelRemainingBonus} PTS`;
   completionLandingScore.textContent = `${result.landingAccuracyPercent}% · +${result.landingAccuracyBonus} PTS`;
   completionMissionScore.textContent = `+${result.missionBonus} PTS`;
   completionFuelSummary.textContent = `Fuel used: ${result.fuelUsedPercent}% · reserve at landing: ${result.fuelRemainingPercent}%.`;
@@ -1408,7 +1453,7 @@ function updateFlightRewards(deltaTime) {
   stabilityValue.textContent = `${streak.toFixed(1)} / ${STABILITY_BONUS_SECONDS.toFixed(1)} SEC`;
   stabilityLevel.style.width = `${streak / STABILITY_BONUS_SECONDS * 100}%`;
   stabilityTrack.setAttribute("aria-valuenow", streak.toFixed(1));
-  flightScore.textContent = `${Math.floor(rocket.flightScore)} PTS`;
+  updateScoreHUD();
   updateBalanceFeedback();
 }
 
@@ -1472,6 +1517,7 @@ function resetRocket() {
   rocket.stableFlightTime = 0;
   rocket.stabilityScore = 0;
   rocket.flightScore = 0;
+  rocket.launchBonusAwarded = false;
   rocket.completion = null;
   rocket.stabilityBonusAwarded = false;
   rocket.failureReason = "";

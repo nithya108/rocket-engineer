@@ -87,8 +87,13 @@
                 <strong id="mission-time-value" role="timer" aria-label="Mission time remaining">03:00</strong>
               </div>
               <div class="telemetry-item">
-                <span>MISSION SCORE</span>
+                <span id="score-level-label">LEVEL 1 SCORE</span>
                 <strong id="flight-score">0 PTS</strong>
+                <div class="score-meta">
+                  <span>PERFORMANCE</span>
+                  <strong id="performance-rating" data-rating="unrated">UNRATED</strong>
+                </div>
+                <small class="level-best-scores" id="level-best-scores" aria-label="Best scores for Levels 1 and 2">BESTS · L1 0 · L2 0</small>
               </div>
             </div>
             <div class="throttle-readout">
@@ -159,7 +164,7 @@
         <ol class="instruction-list">
           <li><span>01</span><p><strong>Set and ignite.</strong> Choose 50–65% thrust with ↑ / ↓ or − / +, then press Space. Fuel is used only while the engine runs.</p></li>
           <li><span>02</span><p><strong>Practice steady flight.</strong> Hold 50–65% thrust for three seconds to earn a stability bonus. Use ← / → or A / D to steer around the single debris rock.</p></li>
-          <li><span>03</span><p><strong>Complete the flight.</strong> Reach the blue destination beacon, steer to the broad green landing pad, and descend gently. You have three minutes; press R to retry.</p></li>
+          <li><span>03</span><p><strong>Complete the flight.</strong> Reach the blue beacon, then land gently and accurately. A clean launch, stable flight, and fuel remaining at touchdown add points; you have three minutes. Press R to retry.</p></li>
         </ol>
         <button class="button button-primary dialog-done" id="done-instructions" type="button">Got it <span class="button-icon" aria-hidden="true">↗</span></button>
       </dialog>
@@ -174,12 +179,20 @@
         </div>
         <div class="completion-breakdown" role="group" aria-label="Score breakdown">
           <div class="completion-score-row">
+            <span>Successful launch</span>
+            <strong id="completion-launch-score">+0 PTS</strong>
+          </div>
+          <div class="completion-score-row">
             <span>Stable flight reward</span>
             <strong id="completion-stability-score">+0 PTS</strong>
           </div>
           <div class="completion-score-row">
             <span>Fuel efficiency</span>
             <strong id="completion-fuel-score">+0 PTS</strong>
+          </div>
+          <div class="completion-score-row">
+            <span>Fuel reserve objective</span>
+            <strong id="completion-fuel-reserve-score">+0 PTS</strong>
           </div>
           <div class="completion-score-row">
             <span>Landing accuracy</span>
