@@ -6,6 +6,12 @@ const MAX_FUEL = 100;
 const LOW_FUEL_THRESHOLD = 25;
 const THROTTLE_STEP = 5;
 const MAX_THRUST = 100;
+const GRAVITY_ACCELERATION = 175;
+const MAX_ENGINE_FORCE = 780;
+const FUEL_BURN_RATE = 28;
+const AIR_DRAG = 0.16;
+const MAX_ASCENT_SPEED = 420;
+const MAX_DESCENT_SPEED = 280;
 
 const game = {
   width: 0,
@@ -29,6 +35,9 @@ const game = {
     throttle: 0,
     engineActive: false,
     fuel: MAX_FUEL,
+    mass: 2,
+    accelerationX: 0,
+    accelerationY: 0,
     velocityX: 0,
     velocityY: 0,
     state: "idle",
@@ -600,20 +609,29 @@ function update(deltaTime) {
   }
 
   if (rocket.state !== "launching" && rocket.state !== "flying") {
+    rocket.accelerationX = 0;
+    rocket.accelerationY = 0;
     return;
   }
 
   if (rocket.thrust > 0) {
-    rocket.fuel = Math.max(0, rocket.fuel - 28 * rocket.thrust * deltaTime);
-    rocket.velocityY -= 390 * rocket.thrust * deltaTime;
+    rocket.fuel = Math.max(0, rocket.fuel - FUEL_BURN_RATE * rocket.thrust * deltaTime);
     if (rocket.fuel === 0) {
       rocket.engineActive = false;
-      rocket.thrust = 0;
       flightMessage.textContent = "Fuel depleted. The engine is offline.";
     }
   }
 
-  rocket.velocityY += 175 * deltaTime;
+  const thrustForce = MAX_ENGINE_FORCE * rocket.thrust;
+  rocket.accelerationX = -rocket.velocityX * AIR_DRAG / rocket.mass;
+  rocket.accelerationY = GRAVITY_ACCELERATION
+    - thrustForce / rocket.mass
+    - rocket.velocityY * AIR_DRAG / rocket.mass;
+
+  rocket.velocityX += rocket.accelerationX * deltaTime;
+  rocket.velocityY += rocket.accelerationY * deltaTime;
+  rocket.velocityY = Math.max(-MAX_ASCENT_SPEED, Math.min(MAX_DESCENT_SPEED, rocket.velocityY));
+  rocket.x += rocket.velocityX * deltaTime;
   rocket.y += rocket.velocityY * deltaTime;
 
   if (rocket.state === "launching" && rocket.y < game.height * 0.84 - rocket.height / 2 - 38) {
@@ -624,6 +642,7 @@ function update(deltaTime) {
   if (rocket.y + rocket.height / 2 >= platformY && rocket.velocityY > 0) {
     rocket.y = platformY - rocket.height / 2;
     rocket.velocityY = 0;
+    rocket.accelerationY = 0;
     rocket.engineActive = false;
     rocket.thrust = 0;
     setRocketState("failure");
@@ -711,6 +730,8 @@ function resetRocket() {
   rocket.throttle = 0;
   rocket.engineActive = false;
   rocket.fuel = MAX_FUEL;
+  rocket.accelerationX = 0;
+  rocket.accelerationY = 0;
   rocket.velocityX = 0;
   rocket.velocityY = 0;
   setRocketState("idle");
