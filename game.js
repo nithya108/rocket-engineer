@@ -32,11 +32,45 @@ const SAFE_CORRIDOR_MARGIN = 0.08;
 const MAX_LANDING_VERTICAL_SPEED = 110;
 const MAX_LANDING_HORIZONTAL_SPEED = 85;
 const UNSTABLE_WARNING_RATIO = 0.75;
+const LEVEL_SETTINGS = {
+  1: {
+    fuelCapacity: MAX_FUEL,
+    timeLimit: MISSION_TIME_LIMIT,
+    fuelBurnRate: FUEL_BURN_RATE,
+    efficientMinThrust: EFFICIENT_MIN_THRUST,
+    efficientMaxThrust: EFFICIENT_MAX_THRUST,
+    highBurnThrust: HIGH_BURN_THRUST,
+    landingZoneWidth: 0.4,
+    landingZoneMinimum: 120,
+    destinationScale: 1,
+    shiftingCorridor: false,
+    stageLabel: "training",
+    instruction: "Set thrust to 50–65% with ↑ / ↓ or − / +. Space toggles the engine; fuel drains while it runs. Steer ← / → or A / D to the blue beacon, then the green pad.",
+    stageHint: "LEVEL 1 · BLUE BEACON → GREEN PAD"
+  },
+  2: {
+    fuelCapacity: 120,
+    timeLimit: 150,
+    fuelBurnRate: 30,
+    efficientMinThrust: 55,
+    efficientMaxThrust: 60,
+    highBurnThrust: 70,
+    landingZoneWidth: 0.31,
+    landingZoneMinimum: 110,
+    destinationScale: 0.7,
+    shiftingCorridor: true,
+    stageLabel: "shifting stage",
+    instruction: "Level 2: hold 55–60% thrust to conserve your 120-unit fuel reserve. Steer through the shifting corridor and debris to the moving beacon, then land gently on the narrow pad before 02:30.",
+    stageHint: "LEVEL 2 · SHIFTING CORRIDOR · PRECISION PAD"
+  }
+};
 
 const game = {
   width: 0,
   height: 0,
   launchX: 0,
+  currentLevel: 1,
+  levelTime: 0,
   pixelRatio: 1,
   lastFrameTime: 0,
   elapsedTime: 0,
@@ -57,8 +91,9 @@ const game = {
     throttle: 0,
     steering: 0,
     engineActive: false,
-    fuel: MAX_FUEL,
-    timeRemaining: MISSION_TIME_LIMIT,
+    fuel: LEVEL_SETTINGS[1].fuelCapacity,
+    fuelCapacity: LEVEL_SETTINGS[1].fuelCapacity,
+    timeRemaining: LEVEL_SETTINGS[1].timeLimit,
     mass: ROCKET_MASS,
     accelerationX: 0,
     accelerationY: 0,
@@ -77,6 +112,10 @@ const game = {
 };
 
 const flightStateLabel = document.querySelector("#flight-state");
+const levelInstruction = document.querySelector("#level-instruction");
+const stageHint = document.querySelector("#stage-hint");
+const levelNumber = document.querySelector("#level-number");
+const levelStageLabel = document.querySelector("#level-stage-label");
 const altitudeValue = document.querySelector("#altitude-value");
 const velocityValue = document.querySelector("#velocity-value");
 const missionTimeValue = document.querySelector("#mission-time-value");
@@ -111,6 +150,22 @@ const completionLandingScore = document.querySelector("#completion-landing-score
 const completionMissionScore = document.querySelector("#completion-mission-score");
 const completionFuelSummary = document.querySelector("#completion-fuel-summary");
 const nextLevelMessage = document.querySelector("#next-level-message");
+const completionLevelLabel = document.querySelector("#completion-level-label");
+const completionIntro = document.querySelector("#completion-intro");
+const nextLevelButton = document.querySelector("#next-level-button");
+const completionRetryButton = document.querySelector("#completion-retry-button");
+
+function getLevelSettings() {
+  return LEVEL_SETTINGS[game.currentLevel];
+}
+
+function updateLevelUI() {
+  const settings = getLevelSettings();
+  levelNumber.textContent = String(game.currentLevel);
+  levelStageLabel.textContent = settings.stageLabel;
+  levelInstruction.textContent = settings.instruction;
+  stageHint.textContent = settings.stageHint;
+}
 
 function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
@@ -159,9 +214,22 @@ function createSpaceObjects() {
     { x: game.width * 0.25, y: game.height * 0.66, radius: size * 0.12, tilt: -0.3, phase: 0.2 },
     { x: game.width * 0.51, y: game.height * 0.58, radius: size * 0.075, tilt: 0.55, phase: 1.6 }
   ];
-  game.obstacles = [
-    { baseX: game.width * 0.88, baseY: game.height * 0.58, x: game.width * 0.88, y: game.height * 0.58, radius: size * 0.019, drift: size * 0.004, phase: 0.7 }
-  ];
+  const obstacleSpecs = game.currentLevel === 1
+    ? [{ x: 0.88, y: 0.58, radius: 0.019, drift: 0.004, phase: 0.7 }]
+    : [
+        { x: 0.88, y: 0.58, radius: 0.024, drift: 0.018, phase: 0.7 },
+        { x: 0.56, y: 0.45, radius: 0.025, drift: 0.018, phase: 2.2 },
+        { x: 0.42, y: 0.3, radius: 0.022, drift: 0.014, phase: 1.3 }
+      ];
+  game.obstacles = obstacleSpecs.map((obstacle) => ({
+    baseX: game.width * obstacle.x,
+    baseY: game.height * obstacle.y,
+    x: game.width * obstacle.x,
+    y: game.height * obstacle.y,
+    radius: size * obstacle.radius,
+    drift: size * obstacle.drift,
+    phase: obstacle.phase
+  }));
 }
 
 function drawBackground(time) {
@@ -323,11 +391,19 @@ function drawPlanet(planet, time) {
   context.restore();
 }
 
+function getDestinationZone() {
+  const settings = getLevelSettings();
+  const baseRadius = Math.max(25, Math.min(game.width, game.height) * 0.047);
+  return {
+    x: game.launchX + (settings.shiftingCorridor ? Math.sin(game.levelTime * 0.24) * game.width * 0.045 : 0),
+    y: game.height * 0.18 - game.parallaxOffset * 0.12,
+    radius: Math.max(17, baseRadius * settings.destinationScale)
+  };
+}
+
 function drawDestinationZone(time) {
-  const x = game.launchX;
-  const y = game.height * 0.18 - game.parallaxOffset * 0.12;
+  const { x, y, radius } = getDestinationZone();
   const pulse = (Math.sin(time * 1.5) + 1) * 0.5;
-  const radius = Math.max(25, Math.min(game.width, game.height) * 0.047);
 
   context.save();
   context.globalAlpha = 0.32 + pulse * 0.24;
@@ -367,7 +443,11 @@ function drawDestinationZone(time) {
   context.font = "600 9px ui-sans-serif, system-ui, sans-serif";
   context.textAlign = "center";
   context.letterSpacing = "1px";
-  context.fillText("DESTINATION", x, y + radius * 1.5 + 13);
+  context.fillText(
+    getLevelSettings().shiftingCorridor ? "MOVING TARGET" : "DESTINATION",
+    x,
+    y + radius * 1.5 + 13
+  );
   context.restore();
 }
 
@@ -464,38 +544,99 @@ function drawHorizon() {
   }
   context.globalAlpha = 1;
 
-  drawSafeCorridor(horizonY);
+  drawSafeCorridor();
   drawLandingZone(horizonY);
-  drawBoundaryMarker(game.width * 0.06, horizonY);
-  drawBoundaryMarker(game.width * 0.94, horizonY);
+  const corridor = getSafeCorridor();
+  drawBoundaryMarker(corridor.bottomLeft, horizonY);
+  drawBoundaryMarker(corridor.bottomRight, horizonY);
 }
 
-function drawSafeCorridor(horizonY) {
+function getSafeCorridor() {
   const topY = game.height * 0.14;
-  const leftX = game.width * SAFE_CORRIDOR_MARGIN;
-  const rightX = game.width * (1 - SAFE_CORRIDOR_MARGIN);
+  const bottomY = game.height * 0.84 + 9;
+  const settings = getLevelSettings();
+  if (!settings.shiftingCorridor) {
+    return {
+      topY,
+      bottomY,
+      topLeft: game.width * SAFE_CORRIDOR_MARGIN,
+      topRight: game.width * (1 - SAFE_CORRIDOR_MARGIN),
+      bottomLeft: game.width * SAFE_CORRIDOR_MARGIN,
+      bottomRight: game.width * (1 - SAFE_CORRIDOR_MARGIN)
+    };
+  }
+
+  const centerX = game.width * (0.5 + Math.sin(game.levelTime * 0.32) * 0.05);
+  const halfWidth = game.width * (0.36 + Math.sin(game.levelTime * 0.22 + 0.7) * 0.012);
+  const bend = Math.sin(game.levelTime * 0.38 + 0.9) * game.width * 0.035;
+  return {
+    topY,
+    bottomY,
+    topLeft: centerX - halfWidth - bend / 2,
+    topRight: centerX + halfWidth - bend / 2,
+    bottomLeft: centerX - halfWidth + bend / 2,
+    bottomRight: centerX + halfWidth + bend / 2
+  };
+}
+
+function getCorridorBoundsAtY(y, corridor) {
+  const progress = Math.max(0, Math.min(1, (y - corridor.topY) / (corridor.bottomY - corridor.topY)));
+  return {
+    left: corridor.topLeft + (corridor.bottomLeft - corridor.topLeft) * progress,
+    right: corridor.topRight + (corridor.bottomRight - corridor.topRight) * progress
+  };
+}
+
+function drawSafeCorridor() {
+  const corridor = getSafeCorridor();
   context.save();
-  context.globalAlpha = 0.24;
+  context.globalAlpha = 0.06;
+  context.fillStyle = getLevelSettings().shiftingCorridor ? "#f2aeff" : "#71d9ff";
+  context.beginPath();
+  context.moveTo(corridor.topLeft, corridor.topY);
+  context.lineTo(corridor.topRight, corridor.topY);
+  context.lineTo(corridor.bottomRight, corridor.bottomY);
+  context.lineTo(corridor.bottomLeft, corridor.bottomY);
+  context.closePath();
+  context.fill();
+
+  context.globalAlpha = 0.4;
   context.strokeStyle = "#71d9ff";
   context.lineWidth = 1;
   context.setLineDash([6, 9]);
-  for (const x of [leftX, rightX]) {
-    context.beginPath();
-    context.moveTo(x, topY);
-    context.lineTo(x, horizonY + 9);
-    context.stroke();
-  }
+  context.beginPath();
+  context.moveTo(corridor.topLeft, corridor.topY);
+  context.lineTo(corridor.bottomLeft, corridor.bottomY);
+  context.moveTo(corridor.topRight, corridor.topY);
+  context.lineTo(corridor.bottomRight, corridor.bottomY);
+  context.stroke();
   context.setLineDash([]);
-  context.globalAlpha = 0.6;
-  context.fillStyle = "#a9eaff";
+  if (getLevelSettings().shiftingCorridor) {
+    const gateY = corridor.topY + (corridor.bottomY - corridor.topY) * 0.54;
+    const gate = getCorridorBoundsAtY(gateY, corridor);
+    context.globalAlpha = 0.32;
+    context.setLineDash([2, 6]);
+    context.beginPath();
+    context.moveTo(gate.left, gateY);
+    context.lineTo(gate.right, gateY);
+    context.stroke();
+    context.setLineDash([]);
+  }
+  context.globalAlpha = 0.72;
+  context.fillStyle = getLevelSettings().shiftingCorridor ? "#f1c5ff" : "#a9eaff";
   context.font = "600 8px ui-sans-serif, system-ui, sans-serif";
   context.textAlign = "center";
-  context.fillText("SAFE FLIGHT CORRIDOR", game.width / 2, topY - 7);
+  context.fillText(
+    getLevelSettings().shiftingCorridor ? "SHIFTING FLIGHT CORRIDOR" : "SAFE FLIGHT CORRIDOR",
+    game.width / 2,
+    corridor.topY - 7
+  );
   context.restore();
 }
 
 function getLandingZone() {
-  const width = Math.max(120, game.width * 0.4);
+  const settings = getLevelSettings();
+  const width = Math.max(settings.landingZoneMinimum, game.width * settings.landingZoneWidth);
   return {
     centerX: game.width * 0.28,
     width,
@@ -536,7 +677,11 @@ function drawLandingZone(horizonY) {
   context.fillStyle = "rgba(174, 255, 218, 0.78)";
   context.font = "600 8px ui-sans-serif, system-ui, sans-serif";
   context.textAlign = "center";
-  context.fillText("LANDING ZONE · LOW SPEED", zone.centerX, padY - 18);
+  context.fillText(
+    getLevelSettings().shiftingCorridor ? "PRECISION PAD" : "LANDING ZONE · LOW SPEED",
+    zone.centerX,
+    padY - 18
+  );
   context.restore();
 }
 
@@ -765,19 +910,25 @@ function drawRocket() {
 }
 
 function updateObstaclePositions() {
+  const motionRate = game.currentLevel === 2 ? 0.62 : 0.3;
   for (const obstacle of game.obstacles) {
-    const time = game.elapsedTime * 0.3 + obstacle.phase;
+    const time = game.levelTime * motionRate + obstacle.phase;
     obstacle.x = obstacle.baseX + Math.sin(time) * obstacle.drift;
     obstacle.y = obstacle.baseY + Math.cos(time * 0.8) * obstacle.drift * 0.35;
   }
 }
 
 function isWithinSafeCorridor() {
-  const halfWidth = game.rocket.width * 0.8;
-  const leftBoundary = game.width * SAFE_CORRIDOR_MARGIN;
-  const rightBoundary = game.width * (1 - SAFE_CORRIDOR_MARGIN);
-  return game.rocket.x - halfWidth >= leftBoundary
-    && game.rocket.x + halfWidth <= rightBoundary;
+  const rocket = game.rocket;
+  const halfWidth = rocket.width * 0.8;
+  const halfHeight = rocket.height * 0.43;
+  const corridor = getSafeCorridor();
+  const upperBounds = getCorridorBoundsAtY(rocket.y - halfHeight, corridor);
+  const lowerBounds = getCorridorBoundsAtY(rocket.y + halfHeight, corridor);
+  const leftBoundary = Math.max(upperBounds.left, lowerBounds.left);
+  const rightBoundary = Math.min(upperBounds.right, lowerBounds.right);
+  return rocket.x - halfWidth >= leftBoundary
+    && rocket.x + halfWidth <= rightBoundary;
 }
 
 function collidingObstacle() {
@@ -810,6 +961,9 @@ function crashRocket(reason) {
 function update(deltaTime) {
   game.elapsedTime += deltaTime;
   const rocket = game.rocket;
+  if (game.mode === "playing" && rocket.state !== "idle" && rocket.state !== "failure" && rocket.state !== "landed") {
+    game.levelTime += deltaTime;
+  }
 
   const scrollSpeed = rocket.state === "launching" || rocket.state === "flying" || rocket.state === "returning"
     ? Math.min(16, Math.max(0, -rocket.velocityY * 0.03))
@@ -858,7 +1012,7 @@ function update(deltaTime) {
   }
 
   if (rocket.thrust > 0) {
-    const fuelBurn = FUEL_BURN_RATE * Math.pow(rocket.thrust, FUEL_THRUST_EXPONENT) * deltaTime;
+    const fuelBurn = getLevelSettings().fuelBurnRate * Math.pow(rocket.thrust, FUEL_THRUST_EXPONENT) * deltaTime;
     rocket.fuel = Math.max(0, rocket.fuel - fuelBurn);
     if (rocket.fuel === 0) {
       rocket.engineActive = false;
@@ -909,8 +1063,8 @@ function update(deltaTime) {
 
     rocket.y = platformY - rocket.height / 2;
     if (rocket.destinationReached && insideLandingZone && gentleTouchdown) {
-      const fuelRemainingPercent = Math.round(rocket.fuel / MAX_FUEL * 100);
-      const fuelEfficiencyBonus = Math.round(rocket.fuel / MAX_FUEL * MAX_FUEL_EFFICIENCY_BONUS);
+      const fuelRemainingPercent = Math.round(rocket.fuel / rocket.fuelCapacity * 100);
+      const fuelEfficiencyBonus = Math.round(rocket.fuel / rocket.fuelCapacity * MAX_FUEL_EFFICIENCY_BONUS);
       const landingAccuracyBonus = Math.round(landingAccuracy * MAX_LANDING_ACCURACY_BONUS);
       rocket.velocityX = 0;
       rocket.velocityY = 0;
@@ -957,11 +1111,10 @@ function update(deltaTime) {
     rocket.velocityY = Math.max(0, rocket.velocityY);
   }
 
-  const destinationY = game.height * 0.18 - game.parallaxOffset * 0.12;
-  const destinationRadius = Math.max(25, Math.min(game.width, game.height) * 0.047);
+  const destination = getDestinationZone();
   if (rocket.state === "flying"
-    && rocket.y - rocket.height / 2 <= destinationY + destinationRadius * 0.45
-    && Math.abs(rocket.x - game.launchX) <= destinationRadius) {
+    && rocket.y - rocket.height / 2 <= destination.y + destination.radius * 0.45
+    && Math.abs(rocket.x - destination.x) <= destination.radius) {
     rocket.destinationReached = true;
     rocket.flightScore += DESTINATION_BONUS_POINTS;
     setRocketState("returning");
@@ -1053,14 +1206,23 @@ function showLevelCompleteScreen() {
   completionLandingScore.textContent = `${result.landingAccuracyPercent}% · +${result.landingAccuracyBonus} PTS`;
   completionMissionScore.textContent = `+${result.missionBonus} PTS`;
   completionFuelSummary.textContent = `Fuel used: ${result.fuelUsedPercent}% · reserve at landing: ${result.fuelRemainingPercent}%.`;
-  nextLevelMessage.hidden = true;
+  completionLevelLabel.textContent = `LEVEL ${game.currentLevel} COMPLETE`;
+  completionIntro.textContent = game.currentLevel === 1
+    ? "Training flight complete. Destination reached and a safe landing confirmed."
+    : "Precision flight complete. You navigated the shifting corridor and landed safely.";
+  completionRetryButton.textContent = `Replay Level ${game.currentLevel}`;
+  nextLevelButton.hidden = game.currentLevel !== 1;
+  nextLevelMessage.textContent = game.currentLevel === 1
+    ? ""
+    : "All available levels complete. Nice flying, engineer.";
+  nextLevelMessage.hidden = game.currentLevel === 1;
   levelCompleteDialog.showModal();
 }
 
 function updateFuelReadout() {
   const rocket = game.rocket;
-  const fuelAmount = Math.max(0, Math.min(MAX_FUEL, rocket.fuel));
-  const exactPercent = fuelAmount / MAX_FUEL * 100;
+  const fuelAmount = Math.max(0, Math.min(rocket.fuelCapacity, rocket.fuel));
+  const exactPercent = fuelAmount / rocket.fuelCapacity * 100;
   const fuelPercent = Math.round(exactPercent);
   fuelValue.textContent = `${fuelPercent}%`;
   fuelLevel.style.width = `${exactPercent}%`;
@@ -1091,6 +1253,7 @@ function updateThrottleReadout() {
 
 function updateBalanceFeedback() {
   const rocket = game.rocket;
+  const settings = getLevelSettings();
   let status;
   let detail;
   let level;
@@ -1118,23 +1281,23 @@ function updateBalanceFeedback() {
       detail = `Below ${MIN_ASCENT_THRUST}%, gravity wins. Raise the setpoint before launch.`;
       level = "danger";
     } else {
-      status = rocket.throttle > HIGH_BURN_THRUST ? "HIGH BURN SET" : "READY TO ASCEND";
+      status = rocket.throttle > settings.highBurnThrust ? "HIGH BURN SET" : "READY TO ASCEND";
       detail = `Engine off at ${rocket.throttle}%. Engage it when ready; watch the fuel reserve.`;
-      level = rocket.throttle > HIGH_BURN_THRUST ? "warning" : "neutral";
+      level = rocket.throttle > settings.highBurnThrust ? "warning" : "neutral";
     }
   } else if (rocket.throttle < MIN_ASCENT_THRUST) {
     status = "THRUST TOO LOW";
     detail = `Below ${MIN_ASCENT_THRUST}%, gravity wins. Raise the setpoint before launch.`;
     level = "danger";
-  } else if (rocket.throttle > HIGH_BURN_THRUST) {
+  } else if (rocket.throttle > settings.highBurnThrust) {
     status = "HIGH FUEL BURN";
     detail = "Thrust is strong, but fuel drains quickly. Reduce power for a longer flight.";
     level = "warning";
-  } else if (rocket.throttle < EFFICIENT_MIN_THRUST) {
+  } else if (rocket.throttle < settings.efficientMinThrust) {
     status = "LOW ASCENT MARGIN";
     detail = "You are above lift-off, but close to gravity's limit. Add a little thrust.";
     level = "warning";
-  } else if (rocket.throttle <= EFFICIENT_MAX_THRUST) {
+  } else if (rocket.throttle <= settings.efficientMaxThrust) {
     const stable = isStableEfficientFlight(rocket);
     status = stable ? "STABLE EFFICIENT FLIGHT" : "EFFICIENT THRUST";
     detail = stable
@@ -1153,10 +1316,11 @@ function updateBalanceFeedback() {
 }
 
 function isStableEfficientFlight(rocket) {
+  const settings = getLevelSettings();
   return rocket.state === "flying"
     && rocket.engineActive
-    && rocket.throttle >= EFFICIENT_MIN_THRUST
-    && rocket.throttle <= EFFICIENT_MAX_THRUST
+    && rocket.throttle >= settings.efficientMinThrust
+    && rocket.throttle <= settings.efficientMaxThrust
     && rocket.velocityY <= -35
     && Math.abs(rocket.accelerationY) <= 70;
 }
@@ -1235,8 +1399,10 @@ function resetRocket() {
   rocket.throttle = 0;
   rocket.steering = 0;
   rocket.engineActive = false;
-  rocket.fuel = MAX_FUEL;
-  rocket.timeRemaining = MISSION_TIME_LIMIT;
+  rocket.fuelCapacity = getLevelSettings().fuelCapacity;
+  rocket.fuel = rocket.fuelCapacity;
+  rocket.timeRemaining = getLevelSettings().timeLimit;
+  game.levelTime = 0;
   rocket.accelerationX = 0;
   rocket.accelerationY = 0;
   rocket.velocityX = 0;
@@ -1323,16 +1489,26 @@ const flightScreen = document.querySelector("#flight-screen");
 const instructionsDialog = document.querySelector("#instructions-dialog");
 const menuMessage = document.querySelector("#menu-message");
 
-document.querySelector("#play-button").addEventListener("click", () => {
+function startLevel(level) {
+  if (!LEVEL_SETTINGS[level]) throw new RangeError(`Unknown level: ${level}`);
+  game.currentLevel = level;
+  updateLevelUI();
+  createSpaceObjects();
   resetRocket();
   game.mode = "playing";
   menuScreen.hidden = true;
   flightScreen.hidden = false;
+  if (levelCompleteDialog.open) levelCompleteDialog.close();
   document.querySelector("#menu-button").focus();
-});
+}
+
+document.querySelector("#play-button").addEventListener("click", () => startLevel(1));
 
 document.querySelector("#menu-button").addEventListener("click", () => {
   if (levelCompleteDialog.open) levelCompleteDialog.close();
+  game.currentLevel = 1;
+  updateLevelUI();
+  createSpaceObjects();
   resetRocket();
   game.mode = "menu";
   flightScreen.hidden = true;
@@ -1345,7 +1521,7 @@ increaseThrustButton.addEventListener("click", () => adjustThrottle(THROTTLE_STE
 engineButton.addEventListener("click", toggleEngine);
 retryButton.addEventListener("click", resetRocket);
 document.querySelector("#next-level-button").addEventListener("click", () => {
-  nextLevelMessage.hidden = false;
+  startLevel(2);
 });
 document.querySelector("#completion-retry-button").addEventListener("click", () => {
   levelCompleteDialog.close();

@@ -66,8 +66,8 @@
       <section class="flight-screen" id="flight-screen" aria-live="polite" hidden>
         <div class="flight-status">
           <p class="eyebrow">MISSION CONTROL</p>
-          <h2>Level 1 <span>training</span></h2>
-          <p class="flight-instruction">Set thrust to 50–65% with ↑ / ↓ or − / +. Space toggles the engine; fuel drains while it runs. Steer ← / → or A / D to the blue beacon, then the green pad.</p>
+          <h2>Level <span id="level-number">1</span> <span id="level-stage-label">training</span></h2>
+          <p class="flight-instruction" id="level-instruction">Set thrust to 50–65% with ↑ / ↓ or − / +. Space toggles the engine; fuel drains while it runs. Steer ← / → or A / D to the blue beacon, then the green pad.</p>
           <div class="flight-readout">
             <div class="state-readout">
               <span>FLIGHT STATE</span>
@@ -148,14 +148,14 @@
           <p class="flight-message" id="flight-message" role="status" aria-live="polite">Ready on the launch platform.</p>
           <button class="button button-secondary" id="menu-button" type="button">Back to menu</button>
         </div>
-        <p class="hint">LEVEL 1 · BLUE BEACON → GREEN PAD</p>
+        <p class="hint" id="stage-hint">LEVEL 1 · BLUE BEACON → GREEN PAD</p>
       </section>
 
       <dialog class="instructions-dialog" id="instructions-dialog" aria-labelledby="instructions-title">
         <button class="dialog-close" id="close-instructions" type="button" aria-label="Close instructions">×</button>
         <p class="eyebrow"><span class="eyebrow-line"></span> FLIGHT SCHOOL</p>
         <h2 id="instructions-title">A steady hand<br><span>reaches the stars.</span></h2>
-        <p class="dialog-intro">Level 1 is a beginner training flight with extra fuel, one visible debris hazard, and three minutes to practice without rushing.</p>
+        <p class="dialog-intro">Start with Level 1 training: extra fuel, one debris hazard, and three minutes to practice. A safe landing unlocks Level 2, with a shifting corridor, moving target, extra hazards, and a narrow pad.</p>
         <ol class="instruction-list">
           <li><span>01</span><p><strong>Set and ignite.</strong> Choose 50–65% thrust with ↑ / ↓ or − / +, then press Space. Fuel is used only while the engine runs.</p></li>
           <li><span>02</span><p><strong>Practice steady flight.</strong> Hold 50–65% thrust for three seconds to earn a stability bonus. Use ← / → or A / D to steer around the single debris rock.</p></li>
@@ -165,9 +165,9 @@
       </dialog>
 
       <dialog class="level-complete-dialog" id="level-complete-dialog" aria-labelledby="level-complete-title">
-        <p class="eyebrow"><span class="eyebrow-line"></span> LEVEL 1 COMPLETE</p>
+        <p class="eyebrow"><span class="eyebrow-line"></span> <span id="completion-level-label">LEVEL 1 COMPLETE</span></p>
         <h2 id="level-complete-title">Mission <span>successful.</span></h2>
-        <p class="completion-intro">Destination reached and landing confirmed. Here is your flight report.</p>
+        <p class="completion-intro" id="completion-intro">Destination reached and landing confirmed. Here is your flight report.</p>
         <div class="completion-total">
           <span>FINAL SCORE</span>
           <strong id="completion-score">0 PTS</strong>
@@ -196,7 +196,7 @@
           <button class="button button-secondary" id="completion-retry-button" type="button">Replay Level 1</button>
           <button class="button button-secondary" id="completion-menu-button" type="button">Main menu</button>
         </div>
-        <p class="next-level-message" id="next-level-message" role="status" aria-live="polite" hidden>Level 2 is coming soon.</p>
+        <p class="next-level-message" id="next-level-message" role="status" aria-live="polite" hidden></p>
       </dialog>
     </main>
     <script src="game.js"></script>
