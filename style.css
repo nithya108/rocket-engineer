@@ -512,6 +512,24 @@ a {
   box-shadow: 0 0 12px rgba(255, 119, 126, 0.32);
 }
 
+.fuel-warning {
+  margin: 8px 0 0;
+  padding: 7px 9px;
+  border: 1px solid rgba(255, 190, 112, 0.26);
+  border-radius: 6px;
+  background: rgba(192, 112, 48, 0.13);
+  color: #ffd18b;
+  font-size: 0.62rem;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+}
+
+.fuel-warning[data-level="empty"] {
+  border-color: rgba(255, 119, 126, 0.32);
+  background: rgba(172, 57, 73, 0.18);
+  color: #ff9a9e;
+}
+
 .thrust-button {
   width: 100%;
   touch-action: none;

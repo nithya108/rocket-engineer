@@ -2,6 +2,8 @@
 
 const canvas = document.querySelector("#game-canvas");
 const context = canvas.getContext("2d");
+const MAX_FUEL = 100;
+const LOW_FUEL_THRESHOLD = 25;
 
 const game = {
   width: 0,
@@ -22,7 +24,7 @@ const game = {
     height: 126,
     angle: 0,
     thrust: 0,
-    fuel: 100,
+    fuel: MAX_FUEL,
     velocityX: 0,
     velocityY: 0,
     state: "idle",
@@ -35,6 +37,7 @@ const flightStateLabel = document.querySelector("#flight-state");
 const fuelValue = document.querySelector("#fuel-value");
 const fuelTrack = document.querySelector("#fuel-track");
 const fuelLevel = document.querySelector("#fuel-level");
+const fuelWarning = document.querySelector("#fuel-warning");
 const thrustButton = document.querySelector("#thrust-button");
 const retryButton = document.querySelector("#retry-button");
 const flightMessage = document.querySelector("#flight-message");
@@ -627,11 +630,25 @@ function update(deltaTime) {
 }
 
 function updateFuelReadout() {
-  const fuelPercent = Math.round(game.rocket.fuel);
+  const fuelAmount = Math.max(0, Math.min(MAX_FUEL, game.rocket.fuel));
+  const exactPercent = fuelAmount / MAX_FUEL * 100;
+  const fuelPercent = Math.round(exactPercent);
   fuelValue.textContent = `${fuelPercent}%`;
-  fuelLevel.style.width = `${fuelPercent}%`;
-  fuelLevel.classList.toggle("low-fuel", fuelPercent <= 25);
+  fuelLevel.style.width = `${exactPercent}%`;
+  fuelLevel.classList.toggle("low-fuel", fuelPercent <= LOW_FUEL_THRESHOLD);
   fuelTrack.setAttribute("aria-valuenow", String(fuelPercent));
+  thrustButton.disabled = game.rocket.state === "failure" || fuelAmount === 0;
+
+  const warningText = fuelAmount === 0
+    ? "FUEL EMPTY — ENGINE OFFLINE"
+    : fuelPercent <= LOW_FUEL_THRESHOLD
+      ? "LOW FUEL — EASE OFF THE THRUST"
+      : "";
+  if (fuelWarning.textContent !== warningText) {
+    fuelWarning.textContent = warningText;
+  }
+  fuelWarning.hidden = warningText === "";
+  fuelWarning.dataset.level = fuelAmount === 0 ? "empty" : "low";
 }
 
 function setRocketState(state) {
@@ -641,7 +658,7 @@ function setRocketState(state) {
   flightStateLabel.textContent = state.toUpperCase();
   flightStateLabel.dataset.state = state;
   retryButton.hidden = state !== "failure";
-  thrustButton.disabled = state === "failure";
+  thrustButton.disabled = state === "failure" || rocket.fuel <= 0;
 
   const messages = {
     idle: "Ready on the launch platform.",
@@ -660,7 +677,7 @@ function resetRocket() {
   rocket.angle = 0;
   rocket.thrust = 0;
   rocket.thrusting = false;
-  rocket.fuel = 100;
+  rocket.fuel = MAX_FUEL;
   rocket.velocityX = 0;
   rocket.velocityY = 0;
   setRocketState("idle");
