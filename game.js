@@ -12,6 +12,9 @@ const game = {
   running: true,
   mode: "menu",
   stars: [],
+  planets: [],
+  galaxies: [],
+  parallaxOffset: 0,
   rocket: {
     x: 0,
     y: 0,
@@ -51,54 +54,323 @@ function resizeCanvas() {
     game.rocket.y = game.height * 0.84 - game.rocket.height / 2;
   }
   createStars();
+  createSpaceObjects();
 }
 
 function createStars() {
-  const starCount = Math.max(70, Math.floor((game.width * game.height) / 9000));
+  const starCount = Math.min(260, Math.max(70, Math.floor((game.width * game.height) / 6500)));
   game.stars = Array.from({ length: starCount }, () => ({
     x: Math.random() * game.width,
-    y: Math.random() * game.height,
-    radius: Math.random() * 1.4 + 0.3,
+    y: Math.random() * game.height * 0.84,
+    radius: Math.random() * 1.25 + 0.25,
     opacity: Math.random() * 0.65 + 0.2,
     twinkleSpeed: Math.random() * 2 + 0.5,
-    phase: Math.random() * Math.PI * 2
+    phase: Math.random() * Math.PI * 2,
+    driftX: (Math.random() - 0.5) * 2.2,
+    driftY: Math.random() * 0.8 + 0.2,
+    depth: Math.random() * 0.75 + 0.25
   }));
+}
+
+function createSpaceObjects() {
+  const size = Math.min(game.width, game.height);
+  game.planets = [
+    { x: game.width * 0.9, y: game.height * 0.27, radius: size * 0.09, ringed: true, phase: 0.4 },
+    { x: game.width * 0.12, y: game.height * 0.48, radius: size * 0.027, ringed: false, phase: 2.1 }
+  ];
+  game.galaxies = [
+    { x: game.width * 0.25, y: game.height * 0.66, radius: size * 0.12, tilt: -0.3, phase: 0.2 },
+    { x: game.width * 0.51, y: game.height * 0.58, radius: size * 0.075, tilt: 0.55, phase: 1.6 }
+  ];
 }
 
 function drawBackground(time) {
   context.clearRect(0, 0, game.width, game.height);
 
+  drawNebulae(time);
+  for (const galaxy of game.galaxies) drawGalaxy(galaxy, time);
+  for (const planet of game.planets) drawPlanet(planet, time);
+
   for (const star of game.stars) {
     const pulse = (Math.sin(time * star.twinkleSpeed + star.phase) + 1) * 0.16;
     context.globalAlpha = Math.min(1, star.opacity + pulse);
-    context.fillStyle = "#e2edff";
+    context.fillStyle = star.depth > 0.72 ? "#ffffff" : "#cfe0ff";
     context.beginPath();
     context.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
     context.fill();
+    if (star.radius > 1.1) {
+      context.globalAlpha *= 0.38;
+      context.fillRect(star.x - star.radius * 2.2, star.y, star.radius * 4.4, 0.7);
+      context.fillRect(star.x, star.y - star.radius * 2.2, 0.7, star.radius * 4.4);
+    }
   }
 
   context.globalAlpha = 1;
+  drawDestinationZone(time);
   drawHorizon();
   drawRocket();
 }
 
+function drawNebulae(time) {
+  const nebulae = [
+    { x: game.width * 0.33 + Math.sin(time * 0.05) * 9, y: game.height * 0.3, radius: game.width * 0.32, color: "80, 75, 190" },
+    { x: game.width * 0.69 + Math.cos(time * 0.04) * 7, y: game.height * 0.48, radius: game.width * 0.24, color: "35, 122, 176" }
+  ];
+
+  for (const cloud of nebulae) {
+    const glow = context.createRadialGradient(cloud.x, cloud.y, 0, cloud.x, cloud.y, cloud.radius);
+    glow.addColorStop(0, `rgba(${cloud.color}, 0.12)`);
+    glow.addColorStop(0.45, `rgba(${cloud.color}, 0.055)`);
+    glow.addColorStop(1, `rgba(${cloud.color}, 0)`);
+    context.fillStyle = glow;
+    context.fillRect(cloud.x - cloud.radius, cloud.y - cloud.radius, cloud.radius * 2, cloud.radius * 2);
+  }
+}
+
+function drawGalaxy(galaxy, time) {
+  const centerX = galaxy.x + Math.sin(time * 0.08 + galaxy.phase) * 3;
+  const centerY = galaxy.y + Math.cos(time * 0.07 + galaxy.phase) * 2;
+  const radius = galaxy.radius;
+
+  context.save();
+  context.translate(centerX, centerY);
+  context.rotate(galaxy.tilt + Math.sin(time * 0.025 + galaxy.phase) * 0.025);
+  context.scale(1, 0.48);
+
+  const haze = context.createRadialGradient(0, 0, radius * 0.04, 0, 0, radius);
+  haze.addColorStop(0, "rgba(219, 231, 255, 0.22)");
+  haze.addColorStop(0.16, "rgba(128, 160, 255, 0.15)");
+  haze.addColorStop(0.52, "rgba(111, 102, 228, 0.075)");
+  haze.addColorStop(1, "rgba(101, 125, 225, 0)");
+  context.fillStyle = haze;
+  context.beginPath();
+  context.ellipse(0, 0, radius, radius * 0.72, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.rotate(time * 0.012 + galaxy.phase);
+  for (let arm = 0; arm < 3; arm += 1) {
+    context.globalAlpha = 0.32;
+    context.strokeStyle = arm === 1 ? "rgba(202, 190, 255, 0.48)" : "rgba(130, 195, 255, 0.42)";
+    context.lineWidth = Math.max(0.7, radius * 0.018);
+    context.beginPath();
+    for (let index = 0; index < 19; index += 1) {
+      const progress = index / 19;
+      const angle = arm * (Math.PI * 2 / 3) + progress * 4.5;
+      const distance = radius * (0.12 + progress * 0.78);
+      const x = Math.cos(angle) * distance;
+      const y = Math.sin(angle) * distance;
+      if (index === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    }
+    context.stroke();
+
+    for (let index = 0; index < 19; index += 1) {
+      const progress = index / 19;
+      const angle = arm * (Math.PI * 2 / 3) + progress * 4.5;
+      const distance = radius * (0.12 + progress * 0.78);
+      const x = Math.cos(angle) * distance;
+      const y = Math.sin(angle) * distance;
+      context.globalAlpha = (1 - progress * 0.5) * 0.45;
+      context.fillStyle = index % 4 === 0 ? "#d9caff" : "#9bcfff";
+      context.beginPath();
+      context.arc(x, y, Math.max(0.7, radius * (0.016 - progress * 0.006)), 0, Math.PI * 2);
+      context.fill();
+    }
+    context.stroke();
+  }
+
+  const core = context.createRadialGradient(0, 0, 0, 0, 0, radius * 0.22);
+  core.addColorStop(0, "rgba(242, 238, 255, 0.55)");
+  core.addColorStop(0.36, "rgba(164, 185, 255, 0.24)");
+  core.addColorStop(1, "rgba(144, 158, 255, 0)");
+  context.globalAlpha = 1;
+  context.fillStyle = core;
+  context.beginPath();
+  context.arc(0, 0, radius * 0.22, 0, Math.PI * 2);
+  context.fill();
+
+  context.restore();
+  context.globalAlpha = 1;
+}
+
+function drawPlanet(planet, time) {
+  const drift = Math.sin(time * 0.12 + planet.phase) * 2;
+  const x = planet.x + drift;
+  const y = planet.y + Math.cos(time * 0.1 + planet.phase) * 1.5;
+  const radius = planet.radius;
+
+  context.save();
+  context.translate(x, y);
+
+  if (planet.ringed) {
+    context.save();
+    context.rotate(-0.2);
+    context.strokeStyle = "rgba(170, 192, 255, 0.24)";
+    context.lineWidth = Math.max(2, radius * 0.11);
+    context.beginPath();
+    context.ellipse(0, 0, radius * 1.75, radius * 0.48, 0, Math.PI * 0.08, Math.PI * 0.92);
+    context.stroke();
+    context.strokeStyle = "rgba(111, 197, 255, 0.18)";
+    context.lineWidth = Math.max(1, radius * 0.035);
+    context.beginPath();
+    context.ellipse(0, 0, radius * 1.92, radius * 0.58, 0, Math.PI * 1.08, Math.PI * 1.92);
+    context.stroke();
+    context.restore();
+  }
+
+  const surface = context.createRadialGradient(-radius * 0.38, -radius * 0.42, radius * 0.04, 0, 0, radius * 1.08);
+  surface.addColorStop(0, planet.ringed ? "#a4c7f5" : "#c4a9ed");
+  surface.addColorStop(0.34, planet.ringed ? "#536da9" : "#735d9d");
+  surface.addColorStop(0.75, planet.ringed ? "#273a70" : "#3c396e");
+  surface.addColorStop(1, "#111a3b");
+  context.fillStyle = surface;
+  context.beginPath();
+  context.arc(0, 0, radius, 0, Math.PI * 2);
+  context.fill();
+  context.save();
+  context.beginPath();
+  context.arc(0, 0, radius * 0.97, 0, Math.PI * 2);
+  context.clip();
+  context.globalAlpha = 0.13;
+  context.fillStyle = "#c8d7ff";
+  for (let band = -2; band <= 2; band += 1) {
+    context.beginPath();
+    context.ellipse(0, band * radius * 0.29, radius * 1.1, radius * 0.1, 0.12, 0, Math.PI * 2);
+    context.fill();
+  }
+  context.restore();
+  context.restore();
+}
+
+function drawDestinationZone(time) {
+  const x = game.rocket.x;
+  const y = game.height * 0.18 - game.parallaxOffset * 0.12;
+  const pulse = (Math.sin(time * 1.5) + 1) * 0.5;
+  const radius = Math.max(25, Math.min(game.width, game.height) * 0.047);
+
+  context.save();
+  context.globalAlpha = 0.32 + pulse * 0.24;
+  const glow = context.createRadialGradient(x, y, radius * 0.3, x, y, radius * 2.5);
+  glow.addColorStop(0, "rgba(100, 217, 255, 0.18)");
+  glow.addColorStop(1, "rgba(100, 217, 255, 0)");
+  context.fillStyle = glow;
+  context.beginPath();
+  context.arc(x, y, radius * 2.5, 0, Math.PI * 2);
+  context.fill();
+
+  context.globalAlpha = 0.52 + pulse * 0.32;
+  context.strokeStyle = "#75dcff";
+  context.lineWidth = 1.3;
+  context.setLineDash([3, 5]);
+  context.beginPath();
+  context.ellipse(x, y, radius * 1.48, radius * 0.55, 0, 0, Math.PI * 2);
+  context.stroke();
+  context.setLineDash([]);
+
+  context.globalAlpha = 0.8;
+  context.beginPath();
+  context.arc(x, y, radius * (0.68 + pulse * 0.08), 0, Math.PI * 2);
+  context.stroke();
+  context.lineWidth = 1;
+  context.beginPath();
+  context.moveTo(x - radius * 1.3, y);
+  context.lineTo(x - radius * 0.84, y);
+  context.moveTo(x + radius * 0.84, y);
+  context.lineTo(x + radius * 1.3, y);
+  context.moveTo(x, y - radius * 1.15);
+  context.lineTo(x, y - radius * 0.8);
+  context.stroke();
+
+  context.globalAlpha = 0.75;
+  context.fillStyle = "#a9eaff";
+  context.font = "600 9px ui-sans-serif, system-ui, sans-serif";
+  context.textAlign = "center";
+  context.letterSpacing = "1px";
+  context.fillText("DESTINATION", x, y + radius * 1.5 + 13);
+  context.restore();
+}
+
 function drawHorizon() {
   const horizonY = game.height * 0.84;
-  const glow = context.createLinearGradient(0, horizonY - 38, 0, horizonY + 28);
+  const glow = context.createLinearGradient(0, horizonY - 48, 0, horizonY + 36);
   glow.addColorStop(0, "rgba(90, 150, 255, 0)");
-  glow.addColorStop(0.55, "rgba(90, 150, 255, 0.2)");
+  glow.addColorStop(0.52, "rgba(90, 150, 255, 0.24)");
   glow.addColorStop(1, "rgba(90, 150, 255, 0)");
 
   context.fillStyle = glow;
-  context.fillRect(0, horizonY - 38, game.width, 66);
-  context.fillStyle = "#111a35";
+  context.fillRect(0, horizonY - 48, game.width, 84);
+
+  const ground = context.createLinearGradient(0, horizonY + 10, 0, game.height);
+  ground.addColorStop(0, "#192443");
+  ground.addColorStop(0.45, "#101a34");
+  ground.addColorStop(1, "#090f22");
+  context.fillStyle = ground;
   context.fillRect(0, horizonY + 10, game.width, game.height - horizonY);
-  context.fillStyle = "rgba(130, 170, 255, 0.45)";
-  context.fillRect(0, horizonY + 9, game.width, 1);
+
+  context.fillStyle = "rgba(130, 170, 255, 0.56)";
+  context.fillRect(0, horizonY + 9, game.width, 1.5);
+  context.fillStyle = "rgba(91, 128, 203, 0.09)";
+  context.fillRect(0, horizonY + 14, game.width, 1);
+
+  const vanishingX = game.rocket.x;
+  context.strokeStyle = "rgba(116, 151, 218, 0.12)";
+  context.lineWidth = 1;
+  for (let lane = -5; lane <= 5; lane += 1) {
+    const edgeX = vanishingX + lane * game.width * 0.16;
+    context.beginPath();
+    context.moveTo(vanishingX, horizonY + 12);
+    context.lineTo(edgeX, game.height + 8);
+    context.stroke();
+  }
+
+  for (let row = 0; row < 5; row += 1) {
+    const progress = (row + 1) / 6;
+    const rowY = horizonY + 18 + Math.pow(progress, 2) * (game.height - horizonY - 18);
+    context.globalAlpha = 0.14 - row * 0.018;
+    context.fillStyle = "#9bb6ed";
+    context.fillRect(0, rowY, game.width, 1);
+  }
+  context.globalAlpha = 1;
+
+  drawBoundaryMarker(game.width * 0.06, horizonY);
+  drawBoundaryMarker(game.width * 0.94, horizonY);
+}
+
+function drawBoundaryMarker(x, horizonY) {
+  const markerHeight = Math.min(24, Math.max(13, game.height * 0.03));
+  context.fillStyle = "rgba(105, 139, 199, 0.42)";
+  context.fillRect(x - 1, horizonY - markerHeight, 2, markerHeight);
+  context.fillStyle = "rgba(118, 221, 255, 0.72)";
+  context.fillRect(x - 2, horizonY - markerHeight, 4, 2);
 }
 
 function drawLaunchPlatform(baseY) {
   const rocket = game.rocket;
+  const towerTop = Math.max(38, baseY - 112);
+
+  context.strokeStyle = "rgba(110, 139, 192, 0.52)";
+  context.lineWidth = 2;
+  for (const side of [-1, 1]) {
+    const towerX = rocket.x + side * 30;
+    context.beginPath();
+    context.moveTo(towerX, towerTop);
+    context.lineTo(towerX, baseY + 3);
+    context.moveTo(towerX + side * 9, towerTop + 9);
+    context.lineTo(towerX + side * 9, baseY + 3);
+    context.stroke();
+
+    for (let rungY = towerTop + 16; rungY < baseY - 2; rungY += 19) {
+      context.beginPath();
+      context.moveTo(towerX - 1, rungY);
+      context.lineTo(towerX + side * 8, rungY);
+      context.stroke();
+    }
+
+    context.fillStyle = "#ff8c79";
+    context.beginPath();
+    context.arc(towerX + side * 4, towerTop + 4, 2.2, 0, Math.PI * 2);
+    context.fill();
+  }
 
   context.fillStyle = "#273453";
   context.fillRect(rocket.x - 49, baseY + 2, 98, 11);
@@ -135,6 +407,9 @@ function drawRocket() {
   const rocket = game.rocket;
   const baseY = game.height * 0.84;
   const animationTime = game.elapsedTime;
+  drawLaunchPlatform(baseY);
+  if (game.mode === "menu") return;
+
   let bob = 0;
   let shakeX = 0;
   let angle = rocket.angle;
@@ -151,7 +426,6 @@ function drawRocket() {
     angle = 0.2 + Math.sin(rocket.stateTime * 4.5) * 0.075;
   }
 
-  drawLaunchPlatform(baseY);
   context.save();
   context.translate(rocket.x + shakeX, rocket.y + bob);
   context.rotate(angle);
@@ -288,6 +562,25 @@ function update(deltaTime) {
   game.elapsedTime += deltaTime;
   const rocket = game.rocket;
 
+  const scrollSpeed = rocket.state === "launching" || rocket.state === "flying"
+    ? Math.min(16, Math.max(0, -rocket.velocityY * 0.03))
+    : 0;
+  const targetParallax = rocket.state === "flying"
+    ? Math.min(35, Math.max(0, (game.height * 0.84 - rocket.y) * 0.04))
+    : 0;
+  game.parallaxOffset += (targetParallax - game.parallaxOffset) * Math.min(1, deltaTime * 0.65);
+
+  for (const star of game.stars) {
+    star.x += star.driftX * deltaTime;
+    star.y += (star.driftY + scrollSpeed * star.depth) * deltaTime;
+    if (star.x < -2) star.x = game.width + 2;
+    if (star.x > game.width + 2) star.x = -2;
+    if (star.y > game.height * 0.84) {
+      star.y = -2;
+      star.x = Math.random() * game.width;
+    }
+  }
+
   rocket.stateTime += deltaTime;
   rocket.thrust = rocket.thrusting && rocket.fuel > 0 ? 1 : 0;
 
@@ -361,6 +654,7 @@ function setRocketState(state) {
 
 function resetRocket() {
   const rocket = game.rocket;
+  game.parallaxOffset = 0;
   rocket.x = game.width * 0.74;
   rocket.y = game.height * 0.84 - rocket.height / 2;
   rocket.angle = 0;
