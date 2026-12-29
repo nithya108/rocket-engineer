@@ -67,7 +67,27 @@
         <div class="flight-status">
           <p class="eyebrow">MISSION CONTROL</p>
           <h2>Launch bay <span>active</span></h2>
-          <p>Prepare to balance your fuel and thrust for a successful launch.</p>
+          <p class="flight-instruction">Hold the thrust button or Spacebar to burn fuel and lift off. Release to coast; press R to reset.</p>
+          <div class="flight-readout">
+            <div class="state-readout">
+              <span>FLIGHT STATE</span>
+              <strong id="flight-state" data-state="idle">IDLE</strong>
+            </div>
+            <div class="fuel-readout">
+              <div class="fuel-label">
+                <span>FUEL RESERVES</span>
+                <strong id="fuel-value">100%</strong>
+              </div>
+              <div class="fuel-track" id="fuel-track" role="progressbar" aria-label="Rocket fuel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+                <span id="fuel-level"></span>
+              </div>
+            </div>
+          </div>
+          <button class="button button-primary thrust-button" id="thrust-button" type="button">
+            <span>Hold to thrust</span><span class="button-icon" aria-hidden="true">↑</span>
+          </button>
+          <button class="button button-secondary retry-button" id="retry-button" type="button" hidden>Reset rocket</button>
+          <p class="flight-message" id="flight-message" role="status" aria-live="polite">Ready on the launch platform.</p>
           <button class="button button-secondary" id="menu-button" type="button">Back to menu</button>
         </div>
         <p class="hint">Your launch site is ready.</p>
@@ -77,11 +97,11 @@
         <button class="dialog-close" id="close-instructions" type="button" aria-label="Close instructions">×</button>
         <p class="eyebrow"><span class="eyebrow-line"></span> FLIGHT SCHOOL</p>
         <h2 id="instructions-title">A steady hand<br><span>reaches the stars.</span></h2>
-        <p class="dialog-intro">Your mission is simple: get the rocket airborne without wasting its fuel.</p>
+        <p class="dialog-intro">Hold Spacebar or the thrust button to fire the engine. Release to coast and conserve fuel.</p>
         <ol class="instruction-list">
-          <li><span>01</span><p><strong>Watch your fuel.</strong> Every burst of thrust uses precious reserves.</p></li>
-          <li><span>02</span><p><strong>Build power carefully.</strong> Apply enough thrust to lift off, but don't overdo it.</p></li>
-          <li><span>03</span><p><strong>Find the balance.</strong> A controlled launch is the way to a successful mission.</p></li>
+          <li><span>01</span><p><strong>Watch your fuel.</strong> Every second of thrust uses precious reserves.</p></li>
+          <li><span>02</span><p><strong>Find your balance.</strong> Use short, controlled burns to build lift, then coast.</p></li>
+          <li><span>03</span><p><strong>Recover from a failure.</strong> If the rocket falls back to the platform, press R or Reset rocket.</p></li>
         </ol>
         <button class="button button-primary dialog-done" id="done-instructions" type="button">Got it <span class="button-icon" aria-hidden="true">↗</span></button>
       </dialog>
