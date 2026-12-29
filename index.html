@@ -172,13 +172,21 @@
         <button class="button button-primary dialog-done" id="done-instructions" type="button">Got it <span class="button-icon" aria-hidden="true">↗</span></button>
       </dialog>
 
-      <dialog class="level-complete-dialog" id="level-complete-dialog" aria-labelledby="level-complete-title">
-        <p class="eyebrow"><span class="eyebrow-line"></span> <span id="completion-level-label">LEVEL 1 COMPLETE</span></p>
-        <h2 id="level-complete-title">Mission <span>successful.</span></h2>
+      <dialog class="mission-result-dialog" id="mission-result-dialog" data-result="victory" data-level="1" aria-labelledby="mission-result-title">
+        <p class="eyebrow"><span class="eyebrow-line"></span> <span id="completion-level-label">LEVEL 1 · TRAINING VICTORY</span></p>
+        <h2 id="mission-result-title">Mission <span id="completion-result-title">successful.</span></h2>
         <p class="completion-intro" id="completion-intro">Destination reached and landing confirmed. Here is your flight report.</p>
+        <p class="completion-failure-reason" id="completion-failure-reason" role="status" hidden></p>
         <div class="completion-total">
           <span>FINAL SCORE</span>
           <strong id="completion-score">0 PTS</strong>
+        </div>
+        <div class="completion-performance">
+          <div class="completion-rating-row">
+            <span>PERFORMANCE RATING</span>
+            <strong id="completion-rating" data-rating="unrated">UNRATED</strong>
+          </div>
+          <p id="completion-performance-summary">Stable flight: 0 points · Fuel remaining: 100%.</p>
         </div>
         <div class="completion-breakdown" role="group" aria-label="Score breakdown">
           <div class="completion-score-row">
@@ -209,7 +217,7 @@
         <p class="completion-fuel-summary" id="completion-fuel-summary"></p>
         <div class="completion-actions">
           <button class="button button-primary" id="next-level-button" type="button">Next level</button>
-          <button class="button button-secondary" id="completion-retry-button" type="button">Replay Level 1</button>
+          <button class="button button-secondary" id="completion-retry-button" type="button">Restart Level 1</button>
           <button class="button button-secondary" id="completion-menu-button" type="button">Main menu</button>
         </div>
         <p class="next-level-message" id="next-level-message" role="status" aria-live="polite" hidden></p>

@@ -160,7 +160,7 @@ const stabilityLevel = document.querySelector("#stability-level");
 const stabilityValue = document.querySelector("#stability-value");
 const retryButton = document.querySelector("#retry-button");
 const flightMessage = document.querySelector("#flight-message");
-const levelCompleteDialog = document.querySelector("#level-complete-dialog");
+const missionResultDialog = document.querySelector("#mission-result-dialog");
 const completionScore = document.querySelector("#completion-score");
 const completionStabilityScore = document.querySelector("#completion-stability-score");
 const completionFuelScore = document.querySelector("#completion-fuel-score");
@@ -172,6 +172,11 @@ const completionFuelSummary = document.querySelector("#completion-fuel-summary")
 const nextLevelMessage = document.querySelector("#next-level-message");
 const completionLevelLabel = document.querySelector("#completion-level-label");
 const completionIntro = document.querySelector("#completion-intro");
+const completionResultTitle = document.querySelector("#completion-result-title");
+const completionFailureReason = document.querySelector("#completion-failure-reason");
+const completionRating = document.querySelector("#completion-rating");
+const completionPerformanceSummary = document.querySelector("#completion-performance-summary");
+const completionBreakdown = document.querySelector(".completion-breakdown");
 const nextLevelButton = document.querySelector("#next-level-button");
 const completionRetryButton = document.querySelector("#completion-retry-button");
 let audioContext = null;
@@ -1287,6 +1292,7 @@ function update(deltaTime) {
       updateFlightRewards(deltaTime);
       updateFuelReadout();
       updateFlightHUD();
+      showMissionResultScreen();
       return;
     }
   }
@@ -1353,6 +1359,7 @@ function update(deltaTime) {
     updateFlightRewards(deltaTime);
     updateFuelReadout();
     updateFlightHUD();
+    showMissionResultScreen();
     return;
   }
 
@@ -1414,7 +1421,7 @@ function update(deltaTime) {
     updateFlightRewards(deltaTime);
     updateFuelReadout();
     updateFlightHUD();
-    if (rocket.state === "landed") showLevelCompleteScreen();
+    showMissionResultScreen();
     return;
   }
 
@@ -1534,36 +1541,73 @@ function updateFlightHUD() {
   if (flightConditionDetail.textContent !== detail) flightConditionDetail.textContent = detail;
 }
 
-function showLevelCompleteScreen() {
+function getFailureCategory(reason) {
+  const lowercaseReason = reason.toLowerCase();
+  if (lowercaseReason.includes("fuel")) return "FUEL DEPLETED";
+  if (lowercaseReason.includes("collision") || lowercaseReason.includes("corridor boundary")) return "COLLISION";
+  if (lowercaseReason.includes("timer") || lowercaseReason.includes("time") || lowercaseReason.includes("window expired")) {
+    return "TIMEOUT";
+  }
+  return "UNSAFE LANDING";
+}
+
+function showMissionResultScreen() {
   const rocket = game.rocket;
   const result = rocket.completion;
-  if (!result || levelCompleteDialog.open) return;
+  const victory = rocket.state === "landed";
+  if ((!victory && rocket.state !== "failure") || (victory && !result) || missionResultDialog.open) return;
 
-  playSoundEffect("success");
-  game.levelBestScores[game.currentLevel] = Math.max(
-    game.levelBestScores[game.currentLevel],
-    Math.floor(rocket.flightScore)
-  );
+  if (victory) {
+    playSoundEffect("success");
+    game.levelBestScores[game.currentLevel] = Math.max(
+      game.levelBestScores[game.currentLevel],
+      Math.floor(rocket.flightScore)
+    );
+  }
   updateScoreHUD();
-  completionScore.textContent = `${Math.floor(rocket.flightScore)} PTS`;
-  completionLaunchScore.textContent = `+${result.launchBonus} PTS`;
-  completionStabilityScore.textContent = `+${result.stabilityPoints} PTS`;
-  completionFuelScore.textContent = `+${result.fuelEfficiencyBonus} PTS`;
-  completionFuelReserveScore.textContent = `+${result.fuelRemainingBonus} PTS`;
-  completionLandingScore.textContent = `${result.landingAccuracyPercent}% · +${result.landingAccuracyBonus} PTS`;
-  completionMissionScore.textContent = `+${result.missionBonus} PTS`;
-  completionFuelSummary.textContent = `Fuel used: ${result.fuelUsedPercent}% · reserve at landing: ${result.fuelRemainingPercent}%.`;
-  completionLevelLabel.textContent = `LEVEL ${game.currentLevel} COMPLETE`;
-  completionIntro.textContent = game.currentLevel === 1
-    ? "Training flight complete. Destination reached and a safe landing confirmed."
-    : "Precision flight complete. You navigated the shifting corridor and landed safely.";
-  completionRetryButton.textContent = `Replay Level ${game.currentLevel}`;
-  nextLevelButton.hidden = game.currentLevel !== 1;
-  nextLevelMessage.textContent = game.currentLevel === 1
+  const rating = getPerformanceRating(rocket.flightScore);
+  const fuelRemainingPercent = Math.round(rocket.fuel / rocket.fuelCapacity * 100);
+  const remainingSeconds = Math.max(0, Math.ceil(rocket.timeRemaining));
+  const remainingTime = `${String(Math.floor(remainingSeconds / 60)).padStart(2, "0")}:${String(remainingSeconds % 60).padStart(2, "0")}`;
+  const levelName = game.currentLevel === 1 ? "TRAINING" : "PRECISION";
+
+  missionResultDialog.dataset.result = victory ? "victory" : "failure";
+  missionResultDialog.dataset.level = String(game.currentLevel);
+  completionResultTitle.textContent = victory ? "successful." : "failed.";
+  completionLevelLabel.textContent = `LEVEL ${game.currentLevel} · ${levelName} ${victory ? "VICTORY" : "FLIGHT FAILED"}`;
+  completionIntro.textContent = victory
+    ? game.currentLevel === 1
+      ? "Training flight complete. Destination reached and a safe landing confirmed."
+      : "Precision flight complete. You navigated the shifting corridor and landed safely."
+    : game.currentLevel === 1
+      ? "The training flight ended before a safe landing. Review the flight report and try again."
+      : "The precision flight ended before a safe landing. Review the flight report and try again.";
+  completionFailureReason.hidden = victory;
+  completionFailureReason.textContent = victory
     ? ""
-    : "All available levels complete. Nice flying, engineer.";
-  nextLevelMessage.hidden = game.currentLevel === 1;
-  levelCompleteDialog.showModal();
+    : `${getFailureCategory(rocket.failureReason)} — ${rocket.failureReason}`;
+  completionScore.textContent = `${Math.floor(rocket.flightScore)} PTS`;
+  completionRating.textContent = rating.label;
+  completionRating.dataset.rating = rating.key;
+  completionPerformanceSummary.textContent = `Stable flight: ${Math.floor(rocket.stabilityScore)} pts · Fuel remaining: ${fuelRemainingPercent}% · Time remaining: ${remainingTime}.`;
+  completionBreakdown.hidden = !victory;
+  completionFuelSummary.hidden = !victory;
+  if (victory) {
+    completionLaunchScore.textContent = `+${result.launchBonus} PTS`;
+    completionStabilityScore.textContent = `+${result.stabilityPoints} PTS`;
+    completionFuelScore.textContent = `+${result.fuelEfficiencyBonus} PTS`;
+    completionFuelReserveScore.textContent = `+${result.fuelRemainingBonus} PTS`;
+    completionLandingScore.textContent = `${result.landingAccuracyPercent}% · +${result.landingAccuracyBonus} PTS`;
+    completionMissionScore.textContent = `+${result.missionBonus} PTS`;
+    completionFuelSummary.textContent = `Fuel used: ${result.fuelUsedPercent}% · reserve at landing: ${result.fuelRemainingPercent}%.`;
+  }
+  completionRetryButton.textContent = `Restart Level ${game.currentLevel}`;
+  nextLevelButton.hidden = !victory || game.currentLevel !== 1;
+  nextLevelMessage.textContent = victory && game.currentLevel === 2
+    ? "All available levels complete. Nice flying, engineer."
+    : "";
+  nextLevelMessage.hidden = !victory || game.currentLevel !== 2;
+  missionResultDialog.showModal();
 }
 
 function updateFuelReadout() {
@@ -1856,14 +1900,14 @@ function startLevel(level) {
   game.mode = "playing";
   menuScreen.hidden = true;
   flightScreen.hidden = false;
-  if (levelCompleteDialog.open) levelCompleteDialog.close();
+  if (missionResultDialog.open) missionResultDialog.close();
   document.querySelector("#menu-button").focus();
 }
 
 document.querySelector("#play-button").addEventListener("click", () => startLevel(1));
 
 document.querySelector("#menu-button").addEventListener("click", () => {
-  if (levelCompleteDialog.open) levelCompleteDialog.close();
+  if (missionResultDialog.open) missionResultDialog.close();
   game.currentLevel = 1;
   updateLevelUI();
   createSpaceObjects();
@@ -1883,15 +1927,14 @@ document.querySelector("#next-level-button").addEventListener("click", () => {
   startLevel(2);
 });
 document.querySelector("#completion-retry-button").addEventListener("click", () => {
-  levelCompleteDialog.close();
-  resetRocket();
+  startLevel(game.currentLevel);
   engineButton.focus();
 });
 document.querySelector("#completion-menu-button").addEventListener("click", () => {
-  levelCompleteDialog.close();
+  missionResultDialog.close();
   document.querySelector("#menu-button").click();
 });
-levelCompleteDialog.addEventListener("cancel", (event) => {
+missionResultDialog.addEventListener("cancel", (event) => {
   event.preventDefault();
 });
 steerLeftButton.addEventListener("pointerdown", (event) => {
