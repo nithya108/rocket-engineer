@@ -485,6 +485,10 @@ a {
   color: #ff8c91;
 }
 
+.state-readout strong[data-state="success"] {
+  color: #72e6bb;
+}
+
 .fuel-label strong {
   color: #eaf2ff;
 }
@@ -546,6 +550,57 @@ a {
   background: linear-gradient(90deg, #5ac9ff, #90e9ff 72%, #ffca6b);
   box-shadow: 0 0 12px rgba(90, 201, 255, 0.32);
   transition: width 100ms linear;
+}
+
+.balance-readout,
+.stability-readout {
+  display: grid;
+  gap: 8px;
+}
+
+.balance-readout p,
+.stability-readout p {
+  margin: 0;
+  color: #9caccd;
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+#balance-status[data-level="good"] {
+  color: #72e6bb;
+}
+
+#balance-status[data-level="warning"] {
+  color: #ffd18b;
+}
+
+#balance-status[data-level="danger"] {
+  color: #ff9a9e;
+}
+
+.stability-track {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(143, 162, 202, 0.18);
+}
+
+.stability-track span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #51cda8, #a5f1c8);
+  box-shadow: 0 0 11px rgba(89, 222, 174, 0.34);
+  transition: width 100ms linear;
+}
+
+.stability-readout p {
+  color: #7f91b6;
+  font-size: 0.58rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-align: right;
 }
 
 .throttle-controls {

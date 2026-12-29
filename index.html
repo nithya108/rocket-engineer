@@ -82,6 +82,23 @@
                 <span id="throttle-level"></span>
               </div>
             </div>
+            <div class="balance-readout">
+              <div class="fuel-label">
+                <span>FLIGHT BALANCE</span>
+                <strong id="balance-status" data-level="neutral" aria-live="polite">STANDBY</strong>
+              </div>
+              <p id="balance-detail">Set thrust above the lift threshold, then start the engine.</p>
+            </div>
+            <div class="stability-readout">
+              <div class="fuel-label">
+                <span>STABILITY REWARD</span>
+                <strong id="flight-score">0 PTS</strong>
+              </div>
+              <div class="stability-track" id="stability-track" role="progressbar" aria-label="Stable efficient flight streak" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0">
+                <span id="stability-level"></span>
+              </div>
+              <p id="stability-value">0.0 / 3.0 SEC</p>
+            </div>
             <div class="fuel-readout">
               <div class="fuel-label">
                 <span>FUEL RESERVES</span>
@@ -112,8 +129,8 @@
         <p class="dialog-intro">Set a throttle level, then engage the engine for a sustained burn. Adjust it at any time to balance lift and fuel use.</p>
         <ol class="instruction-list">
           <li><span>01</span><p><strong>Set the throttle.</strong> Use ↑ / ↓ or the − / + controls to change thrust in 5% steps.</p></li>
-          <li><span>02</span><p><strong>Manage fuel.</strong> Higher thrust lifts faster but consumes fuel faster; Spacebar toggles the engine.</p></li>
-          <li><span>03</span><p><strong>Recover from a failure.</strong> If the rocket falls back to the platform, press R or Reset rocket.</p></li>
+          <li><span>02</span><p><strong>Fly efficiently.</strong> Hold a steady 50–65% thrust for three seconds to earn a stability bonus; higher thrust burns fuel faster.</p></li>
+          <li><span>03</span><p><strong>Reach the destination.</strong> A successful ascent earns an arrival bonus. Press R or Reset rocket to try again.</p></li>
         </ol>
         <button class="button button-primary dialog-done" id="done-instructions" type="button">Got it <span class="button-icon" aria-hidden="true">↗</span></button>
       </dialog>

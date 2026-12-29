@@ -8,7 +8,17 @@ const THROTTLE_STEP = 5;
 const MAX_THRUST = 100;
 const GRAVITY_ACCELERATION = 175;
 const MAX_ENGINE_FORCE = 780;
+const ROCKET_MASS = 2;
+const MIN_ASCENT_THRUST = Math.ceil(GRAVITY_ACCELERATION * ROCKET_MASS / MAX_ENGINE_FORCE * MAX_THRUST);
+const EFFICIENT_MIN_THRUST = 50;
+const EFFICIENT_MAX_THRUST = 65;
+const HIGH_BURN_THRUST = 75;
+const STABILITY_BONUS_SECONDS = 3;
+const STABILITY_SCORE_PER_SECOND = 12;
+const STABILITY_BONUS_POINTS = 100;
+const DESTINATION_BONUS_POINTS = 250;
 const FUEL_BURN_RATE = 28;
+const FUEL_THRUST_EXPONENT = 1.3;
 const AIR_DRAG = 0.16;
 const MAX_ASCENT_SPEED = 420;
 const MAX_DESCENT_SPEED = 280;
@@ -35,13 +45,17 @@ const game = {
     throttle: 0,
     engineActive: false,
     fuel: MAX_FUEL,
-    mass: 2,
+    mass: ROCKET_MASS,
     accelerationX: 0,
     accelerationY: 0,
     velocityX: 0,
     velocityY: 0,
     state: "idle",
-    stateTime: 0
+    stateTime: 0,
+    stableFlightTime: 0,
+    flightScore: 0,
+    stabilityBonusAwarded: false,
+    failureReason: ""
   }
 };
 
@@ -56,6 +70,12 @@ const throttleLevel = document.querySelector("#throttle-level");
 const engineButton = document.querySelector("#engine-button");
 const decreaseThrustButton = document.querySelector("#decrease-thrust");
 const increaseThrustButton = document.querySelector("#increase-thrust");
+const balanceStatus = document.querySelector("#balance-status");
+const balanceDetail = document.querySelector("#balance-detail");
+const flightScore = document.querySelector("#flight-score");
+const stabilityTrack = document.querySelector("#stability-track");
+const stabilityLevel = document.querySelector("#stability-level");
+const stabilityValue = document.querySelector("#stability-value");
 const retryButton = document.querySelector("#retry-button");
 const flightMessage = document.querySelector("#flight-message");
 
@@ -611,11 +631,13 @@ function update(deltaTime) {
   if (rocket.state !== "launching" && rocket.state !== "flying") {
     rocket.accelerationX = 0;
     rocket.accelerationY = 0;
+    updateBalanceFeedback();
     return;
   }
 
   if (rocket.thrust > 0) {
-    rocket.fuel = Math.max(0, rocket.fuel - FUEL_BURN_RATE * rocket.thrust * deltaTime);
+    const fuelBurn = FUEL_BURN_RATE * Math.pow(rocket.thrust, FUEL_THRUST_EXPONENT) * deltaTime;
+    rocket.fuel = Math.max(0, rocket.fuel - fuelBurn);
     if (rocket.fuel === 0) {
       rocket.engineActive = false;
       flightMessage.textContent = "Fuel depleted. The engine is offline.";
@@ -645,6 +667,11 @@ function update(deltaTime) {
     rocket.accelerationY = 0;
     rocket.engineActive = false;
     rocket.thrust = 0;
+    rocket.failureReason = rocket.fuel <= 0
+      ? "Fuel depleted before reaching the destination. Try a more efficient thrust setting."
+      : rocket.throttle < MIN_ASCENT_THRUST
+        ? `Thrust stayed below the ${MIN_ASCENT_THRUST}% lift threshold.`
+        : "The rocket fell back before reaching a stable ascent.";
     setRocketState("failure");
   }
 
@@ -653,6 +680,16 @@ function update(deltaTime) {
     rocket.velocityY = Math.max(0, rocket.velocityY);
   }
 
+  const destinationY = game.height * 0.18 - game.parallaxOffset * 0.12;
+  if (rocket.state === "flying" && rocket.y - rocket.height / 2 <= destinationY) {
+    rocket.y = destinationY + rocket.height / 2;
+    rocket.engineActive = false;
+    rocket.thrust = 0;
+    rocket.flightScore += DESTINATION_BONUS_POINTS;
+    setRocketState("success");
+  }
+
+  updateFlightRewards(deltaTime);
   updateFuelReadout();
 }
 
@@ -688,9 +725,99 @@ function updateThrottleReadout() {
   throttleTrack.setAttribute("aria-valuenow", String(throttlePercent));
 }
 
+function updateBalanceFeedback() {
+  const rocket = game.rocket;
+  let status;
+  let detail;
+  let level;
+
+  if (rocket.state === "success") {
+    status = "DESTINATION REACHED";
+    detail = `Efficient flight score: ${Math.floor(rocket.flightScore)} points.`;
+    level = "good";
+  } else if (rocket.state === "failure") {
+    status = "ASCENT FAILED";
+    detail = rocket.failureReason;
+    level = "danger";
+  } else if (!rocket.engineActive) {
+    if (rocket.state !== "idle") {
+      status = "ENGINE OFF — COASTING";
+      detail = "Gravity is acting on the rocket. Re-engage thrust to keep climbing.";
+      level = "warning";
+    } else if (rocket.throttle < MIN_ASCENT_THRUST) {
+      status = "THRUST TOO LOW";
+      detail = `Below ${MIN_ASCENT_THRUST}%, gravity wins. Raise the setpoint before launch.`;
+      level = "danger";
+    } else {
+      status = rocket.throttle > HIGH_BURN_THRUST ? "HIGH BURN SET" : "READY TO ASCEND";
+      detail = `Engine off at ${rocket.throttle}%. Engage it when ready; watch the fuel reserve.`;
+      level = rocket.throttle > HIGH_BURN_THRUST ? "warning" : "neutral";
+    }
+  } else if (rocket.throttle < MIN_ASCENT_THRUST) {
+    status = "THRUST TOO LOW";
+    detail = `Below ${MIN_ASCENT_THRUST}%, gravity wins. Raise the setpoint before launch.`;
+    level = "danger";
+  } else if (rocket.throttle > HIGH_BURN_THRUST) {
+    status = "HIGH FUEL BURN";
+    detail = "Thrust is strong, but fuel drains quickly. Reduce power for a longer flight.";
+    level = "warning";
+  } else if (rocket.throttle < EFFICIENT_MIN_THRUST) {
+    status = "LOW ASCENT MARGIN";
+    detail = "You are above lift-off, but close to gravity's limit. Add a little thrust.";
+    level = "warning";
+  } else if (rocket.throttle <= EFFICIENT_MAX_THRUST) {
+    const stable = isStableEfficientFlight(rocket);
+    status = stable ? "STABLE EFFICIENT FLIGHT" : "EFFICIENT THRUST";
+    detail = stable
+      ? "Excellent balance. Hold steady to build your stability reward."
+      : "This range balances lift and fuel. Keep it steady to earn bonus points.";
+    level = "good";
+  } else {
+    status = "STRONG ASCENT";
+    detail = "Climbing quickly with increased fuel use. Ease back to fly more efficiently.";
+    level = "warning";
+  }
+
+  if (balanceStatus.textContent !== status) balanceStatus.textContent = status;
+  if (balanceDetail.textContent !== detail) balanceDetail.textContent = detail;
+  balanceStatus.dataset.level = level;
+}
+
+function isStableEfficientFlight(rocket) {
+  return rocket.state === "flying"
+    && rocket.engineActive
+    && rocket.throttle >= EFFICIENT_MIN_THRUST
+    && rocket.throttle <= EFFICIENT_MAX_THRUST
+    && rocket.velocityY <= -35
+    && Math.abs(rocket.accelerationY) <= 70;
+}
+
+function updateFlightRewards(deltaTime) {
+  const rocket = game.rocket;
+  if (isStableEfficientFlight(rocket)) {
+    rocket.stableFlightTime += deltaTime;
+    rocket.flightScore += STABILITY_SCORE_PER_SECOND * deltaTime;
+
+    if (!rocket.stabilityBonusAwarded && rocket.stableFlightTime >= STABILITY_BONUS_SECONDS) {
+      rocket.flightScore += STABILITY_BONUS_POINTS;
+      rocket.stabilityBonusAwarded = true;
+      flightMessage.textContent = `Stable flight bonus: +${STABILITY_BONUS_POINTS} points!`;
+    }
+  } else if (rocket.state !== "success" && rocket.state !== "failure") {
+    rocket.stableFlightTime = Math.max(0, rocket.stableFlightTime - deltaTime * 1.5);
+  }
+
+  const streak = Math.min(rocket.stableFlightTime, STABILITY_BONUS_SECONDS);
+  stabilityValue.textContent = `${streak.toFixed(1)} / ${STABILITY_BONUS_SECONDS.toFixed(1)} SEC`;
+  stabilityLevel.style.width = `${streak / STABILITY_BONUS_SECONDS * 100}%`;
+  stabilityTrack.setAttribute("aria-valuenow", streak.toFixed(1));
+  flightScore.textContent = `${Math.floor(rocket.flightScore)} PTS`;
+  updateBalanceFeedback();
+}
+
 function syncThrottleControls() {
   const rocket = game.rocket;
-  const controlsUnavailable = rocket.state === "failure" || rocket.fuel <= 0;
+  const controlsUnavailable = rocket.state === "failure" || rocket.state === "success" || rocket.fuel <= 0;
   engineButton.disabled = controlsUnavailable;
   decreaseThrustButton.disabled = controlsUnavailable || rocket.throttle <= 0;
   increaseThrustButton.disabled = controlsUnavailable || rocket.throttle >= MAX_THRUST;
@@ -708,16 +835,19 @@ function setRocketState(state) {
   rocket.stateTime = 0;
   flightStateLabel.textContent = state.toUpperCase();
   flightStateLabel.dataset.state = state;
-  retryButton.hidden = state !== "failure";
+  retryButton.hidden = state !== "failure" && state !== "success";
+  retryButton.textContent = state === "success" ? "Fly again" : "Reset rocket";
 
   const messages = {
     idle: "Ready on the launch platform.",
     launching: "Engines firing—lift off!",
     flying: "In flight. Manage your remaining fuel.",
-    failure: "Launch failed: the rocket returned to the platform."
+    failure: rocket.failureReason || "Launch failed: the rocket returned to the platform.",
+    success: `Destination reached! +${DESTINATION_BONUS_POINTS} arrival points.`
   };
   flightMessage.textContent = messages[state];
   syncThrottleControls();
+  updateBalanceFeedback();
 }
 
 function resetRocket() {
@@ -734,8 +864,13 @@ function resetRocket() {
   rocket.accelerationY = 0;
   rocket.velocityX = 0;
   rocket.velocityY = 0;
+  rocket.stableFlightTime = 0;
+  rocket.flightScore = 0;
+  rocket.stabilityBonusAwarded = false;
+  rocket.failureReason = "";
   setRocketState("idle");
   updateThrottleReadout();
+  updateFlightRewards(0);
   updateFuelReadout();
 }
 
