@@ -67,11 +67,29 @@
         <div class="flight-status">
           <p class="eyebrow">MISSION CONTROL</p>
           <h2>Launch bay <span>active</span></h2>
-          <p class="flight-instruction">Set thrust with ↑ / ↓ or − / +. Space toggles the engine; ← / → or A / D steers. Reach the destination, then land gently in the green zone. R resets.</p>
+          <p class="flight-instruction">Set thrust with ↑ / ↓ or − / +. Space toggles the engine; ← / → or A / D steers. Reach the destination and land gently before the 2:00 mission timer runs out. R resets.</p>
           <div class="flight-readout">
             <div class="state-readout">
               <span>FLIGHT STATE</span>
               <strong id="flight-state" data-state="idle">IDLE</strong>
+            </div>
+            <div class="telemetry-grid" role="group" aria-label="Flight telemetry">
+              <div class="telemetry-item">
+                <span>ALTITUDE</span>
+                <strong id="altitude-value">0 m</strong>
+              </div>
+              <div class="telemetry-item">
+                <span>VELOCITY · PX/S</span>
+                <strong id="velocity-value" data-direction="steady" aria-label="Vertical speed zero and lateral speed zero pixels per second">0 / 0</strong>
+              </div>
+              <div class="telemetry-item">
+                <span>TIME REMAINING</span>
+                <strong id="mission-time-value" role="timer" aria-label="Mission time remaining">02:00</strong>
+              </div>
+              <div class="telemetry-item">
+                <span>MISSION SCORE</span>
+                <strong id="flight-score">0 PTS</strong>
+              </div>
             </div>
             <div class="throttle-readout">
               <div class="fuel-label">
@@ -80,6 +98,23 @@
               </div>
               <div class="throttle-track" id="throttle-track" role="progressbar" aria-label="Engine thrust" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
                 <span id="throttle-level"></span>
+              </div>
+            </div>
+            <div class="fuel-readout">
+              <div class="fuel-label">
+                <span>FUEL RESERVES</span>
+                <strong id="fuel-value">100%</strong>
+              </div>
+              <div class="fuel-track" id="fuel-track" role="progressbar" aria-label="Rocket fuel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+                <span id="fuel-level"></span>
+              </div>
+              <p class="fuel-warning" id="fuel-warning" role="status" aria-live="polite" hidden></p>
+            </div>
+            <div class="flight-condition" id="flight-condition" data-level="nominal" role="status" aria-live="polite">
+              <span class="condition-indicator" aria-hidden="true"></span>
+              <div>
+                <strong id="flight-condition-title">FLIGHT NOMINAL</strong>
+                <p id="flight-condition-detail">Velocity is within controlled flight limits.</p>
               </div>
             </div>
             <div class="balance-readout">
@@ -91,23 +126,12 @@
             </div>
             <div class="stability-readout">
               <div class="fuel-label">
-                <span>STABILITY REWARD</span>
-                <strong id="flight-score">0 PTS</strong>
+                <span>STABILITY BONUS</span>
+                <strong id="stability-value">0.0 / 3.0 SEC</strong>
               </div>
               <div class="stability-track" id="stability-track" role="progressbar" aria-label="Stable efficient flight streak" aria-valuemin="0" aria-valuemax="3" aria-valuenow="0">
                 <span id="stability-level"></span>
               </div>
-              <p id="stability-value">0.0 / 3.0 SEC</p>
-            </div>
-            <div class="fuel-readout">
-              <div class="fuel-label">
-                <span>FUEL RESERVES</span>
-                <strong id="fuel-value">100%</strong>
-              </div>
-              <div class="fuel-track" id="fuel-track" role="progressbar" aria-label="Rocket fuel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
-                <span id="fuel-level"></span>
-              </div>
-              <p class="fuel-warning" id="fuel-warning" role="status" aria-live="polite" hidden></p>
             </div>
           </div>
           <div class="throttle-controls" aria-label="Engine thrust controls">
@@ -135,7 +159,7 @@
         <ol class="instruction-list">
           <li><span>01</span><p><strong>Set the throttle.</strong> Use ↑ / ↓ or the − / + controls to change thrust in 5% steps.</p></li>
           <li><span>02</span><p><strong>Fly efficiently.</strong> Hold a steady 50–65% thrust for three seconds to earn a stability bonus. Use ← / → or A / D to steer around debris and stay inside the safe corridor.</p></li>
-          <li><span>03</span><p><strong>Land safely.</strong> Reach the destination, then steer into the green zone and touch down gently. Press R to retry.</p></li>
+          <li><span>03</span><p><strong>Land safely.</strong> Reach the destination, then steer into the green zone and touch down gently before the two-minute mission timer expires. Press R to retry.</p></li>
         </ol>
         <button class="button button-primary dialog-done" id="done-instructions" type="button">Got it <span class="button-icon" aria-hidden="true">↗</span></button>
       </dialog>

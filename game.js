@@ -6,6 +6,7 @@ const MAX_FUEL = 100;
 const LOW_FUEL_THRESHOLD = 25;
 const THROTTLE_STEP = 5;
 const MAX_THRUST = 100;
+const MISSION_TIME_LIMIT = 120;
 const GRAVITY_ACCELERATION = 175;
 const MAX_ENGINE_FORCE = 780;
 const ROCKET_MASS = 2;
@@ -28,6 +29,7 @@ const MAX_DESCENT_SPEED = 280;
 const SAFE_CORRIDOR_MARGIN = 0.08;
 const MAX_LANDING_VERTICAL_SPEED = 110;
 const MAX_LANDING_HORIZONTAL_SPEED = 85;
+const UNSTABLE_WARNING_RATIO = 0.75;
 
 const game = {
   width: 0,
@@ -54,6 +56,7 @@ const game = {
     steering: 0,
     engineActive: false,
     fuel: MAX_FUEL,
+    timeRemaining: MISSION_TIME_LIMIT,
     mass: ROCKET_MASS,
     accelerationX: 0,
     accelerationY: 0,
@@ -70,6 +73,12 @@ const game = {
 };
 
 const flightStateLabel = document.querySelector("#flight-state");
+const altitudeValue = document.querySelector("#altitude-value");
+const velocityValue = document.querySelector("#velocity-value");
+const missionTimeValue = document.querySelector("#mission-time-value");
+const flightCondition = document.querySelector("#flight-condition");
+const flightConditionTitle = document.querySelector("#flight-condition-title");
+const flightConditionDetail = document.querySelector("#flight-condition-detail");
 const fuelValue = document.querySelector("#fuel-value");
 const fuelTrack = document.querySelector("#fuel-track");
 const fuelLevel = document.querySelector("#fuel-level");
@@ -809,10 +818,22 @@ function update(deltaTime) {
     setRocketState("launching");
   }
 
+  if (rocket.state === "launching" || rocket.state === "flying" || rocket.state === "returning") {
+    rocket.timeRemaining = Math.max(0, rocket.timeRemaining - deltaTime);
+    if (rocket.timeRemaining === 0) {
+      crashRocket("Mission timer expired before the rocket landed safely.");
+      updateFlightRewards(deltaTime);
+      updateFuelReadout();
+      updateFlightHUD();
+      return;
+    }
+  }
+
   if (rocket.state !== "launching" && rocket.state !== "flying" && rocket.state !== "returning") {
     rocket.accelerationX = 0;
     rocket.accelerationY = 0;
     updateBalanceFeedback();
+    updateFlightHUD();
     return;
   }
 
@@ -852,6 +873,7 @@ function update(deltaTime) {
   if (rocket.state === "failure") {
     updateFlightRewards(deltaTime);
     updateFuelReadout();
+    updateFlightHUD();
     return;
   }
 
@@ -892,6 +914,7 @@ function update(deltaTime) {
 
     updateFlightRewards(deltaTime);
     updateFuelReadout();
+    updateFlightHUD();
     return;
   }
 
@@ -912,6 +935,76 @@ function update(deltaTime) {
 
   updateFlightRewards(deltaTime);
   updateFuelReadout();
+  updateFlightHUD();
+}
+
+function updateFlightHUD() {
+  const rocket = game.rocket;
+  const platformY = game.height * 0.84;
+  const altitude = Math.max(0, platformY - (rocket.y + rocket.height / 2));
+  const verticalSpeed = Math.round(rocket.velocityY);
+  const horizontalSpeed = Math.round(rocket.velocityX);
+  const direction = verticalSpeed < -1 ? "ascending" : verticalSpeed > 1 ? "descending" : "steady";
+  altitudeValue.textContent = `${Math.round(altitude)} m`;
+  const verticalIndicator = Math.abs(verticalSpeed) <= 1
+    ? "0"
+    : `${direction === "ascending" ? "↑" : "↓"}${Math.abs(verticalSpeed)}`;
+  const horizontalIndicator = Math.abs(horizontalSpeed) <= 1
+    ? "0"
+    : `${horizontalSpeed < 0 ? "←" : "→"}${Math.abs(horizontalSpeed)}`;
+  const altitudeText = `${Math.round(altitude)} m`;
+  const velocityText = `${verticalIndicator} / ${horizontalIndicator}`;
+  const velocityLabel = `Vertical ${direction} speed ${Math.abs(verticalSpeed)} and lateral speed ${Math.abs(horizontalSpeed)} pixels per second`;
+  if (altitudeValue.textContent !== altitudeText) altitudeValue.textContent = altitudeText;
+  if (velocityValue.textContent !== velocityText) velocityValue.textContent = velocityText;
+  if (velocityValue.getAttribute("aria-label") !== velocityLabel) {
+    velocityValue.setAttribute("aria-label", velocityLabel);
+  }
+  if (velocityValue.dataset.direction !== direction) velocityValue.dataset.direction = direction;
+
+  const totalSeconds = Math.max(0, Math.ceil(rocket.timeRemaining));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = String(totalSeconds % 60).padStart(2, "0");
+  const timeText = `${String(minutes).padStart(2, "0")}:${seconds}`;
+  const timeLevel = totalSeconds <= 15 ? "warning" : "normal";
+  if (missionTimeValue.textContent !== timeText) missionTimeValue.textContent = timeText;
+  if (missionTimeValue.dataset.level !== timeLevel) missionTimeValue.dataset.level = timeLevel;
+
+  const activeFlight = rocket.state === "launching" || rocket.state === "flying" || rocket.state === "returning";
+  const lateralDrift = Math.abs(rocket.velocityX);
+  const fastDescent = rocket.velocityY;
+  let level = "nominal";
+  let title = "FLIGHT NOMINAL";
+  let detail = "Velocity is within controlled flight limits.";
+
+  if (rocket.state === "failure") {
+    level = "failure";
+    title = "FLIGHT TERMINATED";
+    detail = rocket.failureReason;
+  } else if (rocket.state === "landed") {
+    level = "nominal";
+    title = "SAFE LANDING";
+    detail = "Mission complete. Rocket is secured on the pad.";
+  } else if (activeFlight && (lateralDrift > MAX_LANDING_HORIZONTAL_SPEED || fastDescent > MAX_LANDING_VERTICAL_SPEED)) {
+    level = "unstable";
+    title = "UNSTABLE FLIGHT";
+    detail = lateralDrift > MAX_LANDING_HORIZONTAL_SPEED
+      ? "High lateral drift — counter-steer to stabilize."
+      : "Descent is too fast — increase thrust to slow down.";
+  } else if (activeFlight && (lateralDrift > MAX_LANDING_HORIZONTAL_SPEED * UNSTABLE_WARNING_RATIO
+    || fastDescent > MAX_LANDING_VERTICAL_SPEED * UNSTABLE_WARNING_RATIO)) {
+    level = "warning";
+    title = "FLIGHT CAUTION";
+    detail = lateralDrift > MAX_LANDING_HORIZONTAL_SPEED * UNSTABLE_WARNING_RATIO
+      ? "Lateral drift is building. Prepare to counter-steer."
+      : "Descent speed is building. Prepare to slow down.";
+  } else if (rocket.state === "idle") {
+    detail = "Systems ready. Mission clock starts at liftoff.";
+  }
+
+  if (flightCondition.dataset.level !== level) flightCondition.dataset.level = level;
+  if (flightConditionTitle.textContent !== title) flightConditionTitle.textContent = title;
+  if (flightConditionDetail.textContent !== detail) flightConditionDetail.textContent = detail;
 }
 
 function updateFuelReadout() {
@@ -1090,6 +1183,7 @@ function resetRocket() {
   rocket.steering = 0;
   rocket.engineActive = false;
   rocket.fuel = MAX_FUEL;
+  rocket.timeRemaining = MISSION_TIME_LIMIT;
   rocket.accelerationX = 0;
   rocket.accelerationY = 0;
   rocket.velocityX = 0;
@@ -1103,6 +1197,7 @@ function resetRocket() {
   updateThrottleReadout();
   updateFlightRewards(0);
   updateFuelReadout();
+  updateFlightHUD();
 }
 
 function adjustThrottle(amount) {

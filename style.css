@@ -418,12 +418,17 @@ a {
 
 .flight-status {
   max-width: 430px;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
   padding: 23px 26px;
   border: 1px solid rgba(154, 183, 241, 0.18);
   border-radius: 13px;
   background: rgba(13, 21, 46, 0.82);
   box-shadow: 0 18px 55px rgba(0, 0, 0, 0.18);
   backdrop-filter: blur(12px);
+  scrollbar-color: rgba(130, 163, 220, 0.5) rgba(13, 21, 46, 0.5);
+  scrollbar-width: thin;
 }
 
 .flight-status h2 {
@@ -449,12 +454,143 @@ a {
 
 .flight-readout {
   display: grid;
-  gap: 18px;
-  margin-bottom: 20px;
-  padding: 17px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 13px 15px;
+  margin-bottom: 16px;
+  padding: 14px;
   border: 1px solid rgba(164, 186, 233, 0.12);
   border-radius: 9px;
   background: rgba(5, 11, 28, 0.32);
+}
+
+.state-readout,
+.telemetry-grid,
+.flight-condition,
+.balance-readout,
+.stability-readout {
+  grid-column: 1 / -1;
+}
+
+.telemetry-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.telemetry-item {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  padding: 10px 11px;
+  border: 1px solid rgba(164, 186, 233, 0.1);
+  border-radius: 7px;
+  background: rgba(17, 29, 57, 0.62);
+}
+
+.telemetry-item span {
+  overflow: hidden;
+  color: #8e9fbe;
+  font-size: 0.55rem;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.telemetry-item strong {
+  color: #eff5ff;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+#velocity-value[data-direction="ascending"] {
+  color: #83dfff;
+}
+
+#velocity-value[data-direction="descending"] {
+  color: #ffd18b;
+}
+
+#mission-time-value[data-level="warning"] {
+  color: #ff9a9e;
+}
+
+.flight-condition {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 9px 11px;
+  border: 1px solid rgba(114, 230, 187, 0.2);
+  border-radius: 7px;
+  background: rgba(49, 194, 151, 0.08);
+}
+
+.condition-indicator {
+  flex: 0 0 9px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #72e6bb;
+  box-shadow: 0 0 12px rgba(114, 230, 187, 0.7);
+}
+
+.flight-condition strong {
+  color: #83e9c3;
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+}
+
+.flight-condition p {
+  margin: 3px 0 0;
+  color: #a8b4d2;
+  font-size: 0.68rem;
+  line-height: 1.4;
+}
+
+.flight-condition[data-level="unstable"] {
+  border-color: rgba(255, 119, 126, 0.42);
+  background: rgba(172, 57, 73, 0.16);
+  animation: unstable-pulse 1.2s ease-in-out infinite alternate;
+}
+
+.flight-condition[data-level="unstable"] .condition-indicator {
+  background: #ff858d;
+  box-shadow: 0 0 13px rgba(255, 103, 119, 0.82);
+}
+
+.flight-condition[data-level="unstable"] strong {
+  color: #ff9a9e;
+}
+
+.flight-condition[data-level="warning"] {
+  border-color: rgba(255, 190, 112, 0.35);
+  background: rgba(192, 112, 48, 0.12);
+}
+
+.flight-condition[data-level="warning"] .condition-indicator {
+  background: #ffd18b;
+  box-shadow: 0 0 12px rgba(255, 209, 139, 0.65);
+}
+
+.flight-condition[data-level="warning"] strong {
+  color: #ffd18b;
+}
+
+.flight-condition[data-level="failure"] {
+  border-color: rgba(255, 119, 126, 0.38);
+  background: rgba(172, 57, 73, 0.14);
+}
+
+.flight-condition[data-level="failure"] .condition-indicator {
+  background: #ff858d;
+  box-shadow: 0 0 12px rgba(255, 103, 119, 0.72);
+}
+
+.flight-condition[data-level="failure"] strong {
+  color: #ff9a9e;
 }
 
 .state-readout,
@@ -599,12 +735,10 @@ a {
   transition: width 100ms linear;
 }
 
-.stability-readout p {
-  color: #7f91b6;
+.stability-readout .fuel-label strong {
+  color: #a5f1c8;
   font-size: 0.58rem;
-  font-weight: 650;
-  letter-spacing: 0.08em;
-  text-align: right;
+  letter-spacing: 0.04em;
 }
 
 .throttle-controls {
@@ -712,6 +846,15 @@ a {
   margin: 10px 0 14px;
   color: #a8b4d2;
   font-size: 0.76rem;
+}
+
+@keyframes unstable-pulse {
+  from {
+    box-shadow: 0 0 0 rgba(255, 103, 119, 0);
+  }
+  to {
+    box-shadow: 0 0 17px rgba(255, 103, 119, 0.16);
+  }
 }
 
 .hint {
@@ -978,10 +1121,13 @@ a {
 
   .flight-screen {
     min-height: 100svh;
+    height: auto;
     padding: 25px 22px;
   }
 
   .flight-status {
+    max-height: none;
+    overflow: visible;
     padding: 20px;
   }
 }
